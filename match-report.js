@@ -779,10 +779,12 @@ function liveUndo(id){lvApply(id,d=>{const e=d.events.pop();if(!e)return;
   else if(e.k==='ps'){if(e.gk)lvDec(d.stats[e.gk],'ps')}
   else lvDec(d.stats[e.p],e.k)});LIVE.p=null;LIVE.assist=false;rq()}
 function liveEnd(id){ask({title:'Fine partita?',msg:'La partita viene segnata come giocata con il risultato attuale.',ok:'Fine partita',fn:()=>{lvApply(id,d=>{d.played=true});liveClockStop(id);S.fp=id;S.fpSel=null;setTimeout(render,0)}})}
-// Fine primo tempo: ferma il cronometro e segna l'intervallo (ht:{t,m}); il secondo tempo riparte dal minuto a cui si era arrivati.
-function liveHalf(id){ask({title:'Fine primo tempo?',msg:'Il cronometro si ferma. Per il secondo tempo premi “Inizio 2° tempo”: riparte da dove era arrivato.',ok:'Fine 1° tempo',fn:()=>{
-  const x=S.matches.find(m=>m.id===id);if(!x)return;const el=lvElapsed(x);liveClockStop(id);
-  lvApply(id,d=>{d.ht={t:lvNow(),b:el,m:Math.max(1,Math.round(el/60000))}});toast('Fine primo tempo',true)}})}
+// Fine primo tempo: ferma il cronometro e segna l'intervallo (ht:{t,b,m}); primo tempo 0–25, secondo tempo 25–50.
+function liveHalf(id){ask({title:'Fine primo tempo?',msg:'Il cronometro si ferma e si porta a 25:00. Con “Inizio 2° tempo” riparte da 25:00 fino a 50:00.',ok:'Fine 1° tempo',fn:()=>{
+  // il secondo tempo parte sempre da 25:00, anche se il primo è finito prima o dopo
+  const x=S.matches.find(m=>m.id===id);if(!x)return;lvClockSet(id,{base:LVHALF,since:null});
+  lvApply(id,d=>{d.ht={t:lvNow(),b:LVHALF,m:LVHALF/60000}});toast('Fine primo tempo',true)}})}
+const LVHALF=25*60000;   // durata di un tempo: 25 minuti
 function liveHalfUndo(id){ask({title:'Annullare la fine del primo tempo?',msg:'La partita torna al primo tempo. Gli eventi in cronaca restano.',ok:'Annulla fine 1° tempo',fn:()=>lvApply(id,d=>{d.ht=null})})}
 // In che tempo siamo: 1 = primo tempo, 'int' = intervallo, 2 = secondo tempo.
 const lvHalf=x=>!x.ht?1:(x.clock&&x.clock.since)||lvElapsed(x)>(+x.ht.b||0)+999?2:'int';
