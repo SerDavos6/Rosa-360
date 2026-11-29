@@ -492,7 +492,7 @@ function drawPill(ctx,O,cx,cy,size){ctx.font=`700 ${size}px Oswald, sans-serif`;
 function resultReport(ctx,x,R,P,top,limit,o={}){
   const L=170,Rt=910,nick=id=>(mbr(x,id)||{}).nick||'?',known=id=>!!mbr(x,id),
     evx=x.events||[],stx=x.stats||{},goalRows=[],cardRows=[],saveRows=[];
-  const MIN=o.minutes!==false,up=t=>String(t||'').toUpperCase();
+  const MIN=o.minutes!==false&&!lvNoMin(evx),up=t=>String(t||'').toUpperCase();
   if(MIN){
     // Con i minuti: una riga per evento, in ordine di partita. Eventi senza cronaca: una riga con il numero.
     R.scorers.forEach(e=>{const id=String(e.m.id);let c=0;
@@ -789,7 +789,7 @@ function liveHalfUndo(id){ask({title:'Annullare la fine del primo tempo?',msg:'L
 // In che tempo siamo: 1 = primo tempo, 'int' = intervallo, 2 = secondo tempo.
 const lvHalf=x=>!x.ht?1:(x.clock&&x.clock.since)||lvElapsed(x)>(+x.ht.b||0)+999?2:'int';
 function liveLog(x){
-  const nm=id=>esc(mbr(x,id)?.nick||'?'),ev=x.events||[];
+  const nm=id=>esc(mbr(x,id)?.nick||'?'),ev=x.events||[],nomin=lvNoMin(ev);
   if(!ev.length&&!x.ht)return '';
   // Cronaca a due colonne: a sinistra la nostra squadra, a destra l'avversario (gol avversari e autogol), minuto al centro.
   const T=S.teams.find(t=>t.id===x.tid)||{},mine=e=>e.k!=='opp'&&e.k!=='og';
@@ -802,10 +802,10 @@ function liveLog(x){
     :ln(e.k==='y'?ic('card','y'):ic('card','r'),'<b>'+nm(e.p)+'</b>');
   // chi ha i poteri (matita accesa) può toccare un evento per correggerlo, anche a partita finita
   const ed=typeof editOn==='function'&&editOn();
-  const row=(e,i)=>'<li class="lve'+(ed?' lved" role="button" tabindex="0" aria-label="Correggi evento" onclick="evEdit(\''+x.id+'\','+i+')':'')+'"><div class="lvc l">'+(mine(e)?txt(e):'')+'</div><span class="lvm">'+(e.m?e.m+"'":'•')+'</span><div class="lvc r">'+(mine(e)?'':txt(e))+'</div>'+(ed?'<span class="lvpen">'+ic('pen')+'</span>':'')+'</li>';
+  const row=(e,i)=>'<li class="lve'+(ed?' lved" role="button" tabindex="0" aria-label="Correggi evento" onclick="evEdit(\''+x.id+'\','+i+')':'')+'"><div class="lvc l">'+(mine(e)?txt(e):'')+'</div><span class="lvm">'+(e.m&&!nomin?e.m+"'":'•')+'</span><div class="lvc r">'+(mine(e)?'':txt(e))+'</div>'+(ed?'<span class="lvpen">'+ic('pen')+'</span>':'')+'</li>';
   // Cronaca divisa per tempi (dal più recente): "2° tempo" sopra, "1° tempo" sotto con il risultato all'intervallo.
   // Partite passate senza il tasto "Fine 1° tempo": si dividono col minuto (fino al 25' primo tempo, dal 26' secondo).
-  const ht=x.ht,old=!ht&&x.played&&ev.some(e=>e.m),first=e=>old?!(+e.m>LVHALF/60000):!ht||!e.t||e.t<=ht.t;let items;
+  const ht=x.ht,old=!ht&&x.played&&!nomin&&ev.some(e=>e.m),first=e=>old?!(+e.m>LVHALF/60000):!ht||!e.t||e.t<=ht.t;let items;
   if(!ht&&!old)items=ev.map(row).reverse();
   else{let hg=0,ha=0;const h1=[],h2=[];ev.forEach((e,i)=>{if(first(e)){if(e.k==='g')hg++;else if(e.k==='opp'||e.k==='og')ha++;h1.push(row(e,i))}else h2.push(row(e,i))});
     const hd=(t,sc)=>'<li class="lvht"><span>'+t+'</span>'+(sc?'<b>'+sc+'</b>':'')+'</li>';
@@ -858,7 +858,9 @@ async function lvSync(){try{let best=null;for(let i=0;i<3;i++){const t0=Date.now
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&LVAT&&Date.now()-LVAT>600000)lvSync()});
 const lvElapsed=x=>{const c=x&&x.clock;return c?(+c.base||0)+(c.since?lvNow()-c.since:0):0};
 const lvFmt=ms=>{const t=Math.floor(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
-const lvM=id=>{const x=S.matches.find(m=>m.id===id);return x&&x.clock?{m:Math.floor(lvElapsed(x)/60000)+1}:{}};
+const lvM=id=>{const x=S.matches.find(m=>m.id===id),c=x&&x.clock;return c&&(c.since||+c.base>0)?{m:Math.floor(lvElapsed(x)/60000)+1}:{}};
+// Diretta fatta senza cronometro: tutti gli eventi risultano all'1'. In quel caso i minuti non si mostrano.
+const lvNoMin=ev=>(ev||[]).length>0&&ev.every(e=>!e.m||+e.m<=1);
 function liveClock(id){const x=S.matches.find(m=>m.id===id),c=(x&&x.clock)||{base:0,since:null},now=lvNow();
   lvClockSet(id,c.since?{base:(+c.base||0)+now-c.since,since:null}:{base:+c.base||0,since:now})}
 function liveClockStop(id){const x=S.matches.find(m=>m.id===id);if(x&&x.clock&&x.clock.since)lvClockSet(id,{base:lvElapsed(x),since:null})}
@@ -966,7 +968,7 @@ const N=(s,k)=>+((s||{})[k])||0;
 const line=s=>[N(s,'g')&&N(s,'g')+' gol',N(s,'a')&&N(s,'a')+' assist',N(s,'ps')&&N(s,'ps')+' rig. parati',N(s,'gs')&&N(s,'gs')+' subiti'].filter(Boolean).join(' · ')||'presente';
 function cands(x){const out=[];(x.present||[]).forEach(id=>{const m=mbr(x,id),s=(x.stats||{})[id];if(!m||m.role==='dirigente')return;let r=rate(s||{});if(m.pos==='P'&&!N(s,'gs'))r+=1;out.push({m,s:s||{},r})});return out.sort((a,b)=>b.r-a.r).slice(0,3)}
 function goals(x){const ev=x.events||[];let a=0,b=0;const rows=[];
-  ev.forEach(e=>{if(e.k==='g'){a++;rows.push({m:e.m,p:e.p,as:e.a,sc:a+'–'+b})}else if(e.k==='opp'||e.k==='og')b++});
+  const nomin=lvNoMin(ev);ev.forEach(e=>{if(e.k==='g'){a++;rows.push({m:nomin?null:e.m,p:e.p,as:e.a,sc:a+'–'+b})}else if(e.k==='opp'||e.k==='og')b++});
   if(!rows.length)Object.entries(x.stats||{}).filter(([,s])=>N(s,'g')>0).sort((p,q)=>N(q[1],'g')-N(p[1],'g')).forEach(([id,s])=>rows.push({p:id,n:N(s,'g')}));
   return rows}
 function html(x,mgr){const T=S.teams.find(t=>t.id===x.tid)||{},a=+x.gf||0,b=+x.ga||0,pz=typeof pensRes==='function'&&pensRes(x),es=a>b?['','VITTORIA']:a<b?['p','SCONFITTA']:pz==='v'?['','VITTORIA AI RIGORI']:pz==='p'?['p','SCONFITTA AI RIGORI']:['n','PAREGGIO'];
