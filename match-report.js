@@ -803,13 +803,13 @@ function liveLog(x){
   // chi ha i poteri (matita accesa) può toccare un evento per correggerlo, anche a partita finita
   const ed=typeof editOn==='function'&&editOn();
   const row=(e,i)=>'<li class="lve'+(ed?' lved" role="button" tabindex="0" aria-label="Correggi evento" onclick="evEdit(\''+x.id+'\','+i+')':'')+'"><div class="lvc l">'+(mine(e)?txt(e):'')+'</div><span class="lvm">'+(e.m?e.m+"'":'•')+'</span><div class="lvc r">'+(mine(e)?'':txt(e))+'</div>'+(ed?'<span class="lvpen">'+ic('pen')+'</span>':'')+'</li>';
-  // Riga "Fine primo tempo" tra gli eventi del primo e del secondo tempo, con il risultato all'intervallo.
-  const ht=x.ht,first=e=>!ht||!e.t||e.t<=ht.t,items=[];let hg=0,ha=0,put=false;
-  const sep=()=>'<li class="lvht"><span>Fine primo tempo'+(ht.m?' · '+ht.m+"'":'')+'</span><b>'+hg+' – '+ha+'</b></li>';
-  ev.forEach((e,i)=>{if(ht&&!put&&!first(e)){items.push(sep());put=true}
-    if(ht&&!put){if(e.k==='g')hg++;else if(e.k==='opp'||e.k==='og')ha++}items.push(row(e,i))});
-  if(ht&&!put)items.push(sep());
-  return (ed?'<p class="mu lvhint">Tocca un evento per correggerlo o eliminarlo.</p>':'')+'<div class="lvt"><div class="lvc l">'+esc(T.name||'Noi')+'</div><span class="lvm"></span><div class="lvc r">'+esc(x.opp||'Avversari')+'</div></div><ol class="lvlog">'+items.reverse().join('')+'</ol>'}
+  // Cronaca divisa per tempi (dal più recente): "2° tempo" sopra, "1° tempo" sotto con il risultato all'intervallo.
+  const ht=x.ht,first=e=>!ht||!e.t||e.t<=ht.t;let items;
+  if(!ht)items=ev.map(row).reverse();
+  else{let hg=0,ha=0;const h1=[],h2=[];ev.forEach((e,i)=>{if(first(e)){if(e.k==='g')hg++;else if(e.k==='opp'||e.k==='og')ha++;h1.push(row(e,i))}else h2.push(row(e,i))});
+    const hd=(t,sc)=>'<li class="lvht"><span>'+t+'</span>'+(sc?'<b>'+sc+'</b>':'')+'</li>';
+    items=[hd('2° tempo'),...h2.reverse(),hd('1° tempo',hg+' – '+ha),...h1.reverse()]}
+  return (ed?'<p class="mu lvhint">Tocca un evento per correggerlo o eliminarlo.</p>':'')+'<div class="lvt"><div class="lvc l">'+esc(T.name||'Noi')+'</div><span class="lvm"></span><div class="lvc r">'+esc(x.opp||'Avversari')+'</div></div><ol class="lvlog">'+items.join('')+'</ol>'}
 function liveCardHtml(x){
   const ps=livePlayers(x),id=x.id;
   if(!ps.length)return '<div class="card"><b class="hd">Gol in diretta</b><p class="mu">Segna prima le presenze (scheda Info) e premi Salva: poi potrai registrare i gol con un tocco.</p></div>';
