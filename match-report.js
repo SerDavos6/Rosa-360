@@ -804,8 +804,9 @@ function liveLog(x){
   const ed=typeof editOn==='function'&&editOn();
   const row=(e,i)=>'<li class="lve'+(ed?' lved" role="button" tabindex="0" aria-label="Correggi evento" onclick="evEdit(\''+x.id+'\','+i+')':'')+'"><div class="lvc l">'+(mine(e)?txt(e):'')+'</div><span class="lvm">'+(e.m?e.m+"'":'•')+'</span><div class="lvc r">'+(mine(e)?'':txt(e))+'</div>'+(ed?'<span class="lvpen">'+ic('pen')+'</span>':'')+'</li>';
   // Cronaca divisa per tempi (dal più recente): "2° tempo" sopra, "1° tempo" sotto con il risultato all'intervallo.
-  const ht=x.ht,first=e=>!ht||!e.t||e.t<=ht.t;let items;
-  if(!ht)items=ev.map(row).reverse();
+  // Partite passate senza il tasto "Fine 1° tempo": si dividono col minuto (fino al 25' primo tempo, dal 26' secondo).
+  const ht=x.ht,old=!ht&&x.played&&ev.some(e=>e.m),first=e=>old?!(+e.m>LVHALF/60000):!ht||!e.t||e.t<=ht.t;let items;
+  if(!ht&&!old)items=ev.map(row).reverse();
   else{let hg=0,ha=0;const h1=[],h2=[];ev.forEach((e,i)=>{if(first(e)){if(e.k==='g')hg++;else if(e.k==='opp'||e.k==='og')ha++;h1.push(row(e,i))}else h2.push(row(e,i))});
     const hd=(t,sc)=>'<li class="lvht"><span>'+t+'</span>'+(sc?'<b>'+sc+'</b>':'')+'</li>';
     items=[hd('2° tempo'),...h2.reverse(),hd('1° tempo',hg+' – '+ha),...h1.reverse()]}
