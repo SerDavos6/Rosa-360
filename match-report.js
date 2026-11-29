@@ -703,6 +703,7 @@ function lvApply(id,fn){
   const d={gf:+cur.gf||0,ga:+cur.ga||0,played:!!cur.played,stats:JSON.parse(JSON.stringify(cur.stats||{})),events:[...(cur.events||[])]};
   if(cur.pens!==undefined)d.pens=cur.pens?JSON.parse(JSON.stringify(cur.pens)):null;   // rigori (vedi rigori.js)
   if(o.d&&o.d.clock)d.clock=o.d.clock;
+  if(cur.ht!==undefined)d.ht=cur.ht?{...cur.ht}:null;   // fine primo tempo (vedi liveHalf)
   fn(d,cur);
   // traguardi dei dirigenti: chi segue la diretta, chi gestisce i rigori
   {const me=typeof myMember==='function'&&myMember();if(me&&me.role==='dirigente'){if(!cur.lb)d.lb=me.id;if(d.pens&&!cur.pb)d.pb=me.id}}
@@ -778,9 +779,16 @@ function liveUndo(id){lvApply(id,d=>{const e=d.events.pop();if(!e)return;
   else if(e.k==='ps'){if(e.gk)lvDec(d.stats[e.gk],'ps')}
   else lvDec(d.stats[e.p],e.k)});LIVE.p=null;LIVE.assist=false;rq()}
 function liveEnd(id){ask({title:'Fine partita?',msg:'La partita viene segnata come giocata con il risultato attuale.',ok:'Fine partita',fn:()=>{lvApply(id,d=>{d.played=true});liveClockStop(id);S.fp=id;S.fpSel=null;setTimeout(render,0)}})}
+// Fine primo tempo: ferma il cronometro e segna l'intervallo (ht:{t,m}); il secondo tempo riparte dal minuto a cui si era arrivati.
+function liveHalf(id){ask({title:'Fine primo tempo?',msg:'Il cronometro si ferma. Per il secondo tempo premi “Inizio 2° tempo”: riparte da dove era arrivato.',ok:'Fine 1° tempo',fn:()=>{
+  const x=S.matches.find(m=>m.id===id);if(!x)return;const el=lvElapsed(x);liveClockStop(id);
+  lvApply(id,d=>{d.ht={t:lvNow(),b:el,m:Math.max(1,Math.round(el/60000))}});toast('Fine primo tempo',true)}})}
+function liveHalfUndo(id){ask({title:'Annullare la fine del primo tempo?',msg:'La partita torna al primo tempo. Gli eventi in cronaca restano.',ok:'Annulla fine 1° tempo',fn:()=>lvApply(id,d=>{d.ht=null})})}
+// In che tempo siamo: 1 = primo tempo, 'int' = intervallo, 2 = secondo tempo.
+const lvHalf=x=>!x.ht?1:(x.clock&&x.clock.since)||lvElapsed(x)>(+x.ht.b||0)+999?2:'int';
 function liveLog(x){
   const nm=id=>esc(mbr(x,id)?.nick||'?'),ev=x.events||[];
-  if(!ev.length)return '';
+  if(!ev.length&&!x.ht)return '';
   // Cronaca a due colonne: a sinistra la nostra squadra, a destra l'avversario (gol avversari e autogol), minuto al centro.
   const T=S.teams.find(t=>t.id===x.tid)||{},mine=e=>e.k!=='opp'&&e.k!=='og';
   // Riga con icona + testo che può andare a capo: i nomi lunghi si leggono per intero invece di essere tagliati.
@@ -793,17 +801,25 @@ function liveLog(x){
   // chi ha i poteri (matita accesa) può toccare un evento per correggerlo, anche a partita finita
   const ed=typeof editOn==='function'&&editOn();
   const row=(e,i)=>'<li class="lve'+(ed?' lved" role="button" tabindex="0" aria-label="Correggi evento" onclick="evEdit(\''+x.id+'\','+i+')':'')+'"><div class="lvc l">'+(mine(e)?txt(e):'')+'</div><span class="lvm">'+(e.m?e.m+"'":'•')+'</span><div class="lvc r">'+(mine(e)?'':txt(e))+'</div>'+(ed?'<span class="lvpen">'+ic('pen')+'</span>':'')+'</li>';
-  return (ed?'<p class="mu lvhint">Tocca un evento per correggerlo o eliminarlo.</p>':'')+'<div class="lvt"><div class="lvc l">'+esc(T.name||'Noi')+'</div><span class="lvm"></span><div class="lvc r">'+esc(x.opp||'Avversari')+'</div></div><ol class="lvlog">'+ev.map(row).reverse().join('')+'</ol>'}
+  // Riga "Fine primo tempo" tra gli eventi del primo e del secondo tempo, con il risultato all'intervallo.
+  const ht=x.ht,first=e=>!ht||!e.t||e.t<=ht.t,items=[];let hg=0,ha=0,put=false;
+  const sep=()=>'<li class="lvht"><span>Fine primo tempo'+(ht.m?' · '+ht.m+"'":'')+'</span><b>'+hg+' – '+ha+'</b></li>';
+  ev.forEach((e,i)=>{if(ht&&!put&&!first(e)){items.push(sep());put=true}
+    if(ht&&!put){if(e.k==='g')hg++;else if(e.k==='opp'||e.k==='og')ha++}items.push(row(e,i))});
+  if(ht&&!put)items.push(sep());
+  return (ed?'<p class="mu lvhint">Tocca un evento per correggerlo o eliminarlo.</p>':'')+'<div class="lvt"><div class="lvc l">'+esc(T.name||'Noi')+'</div><span class="lvm"></span><div class="lvc r">'+esc(x.opp||'Avversari')+'</div></div><ol class="lvlog">'+items.reverse().join('')+'</ol>'}
 function liveCardHtml(x){
   const ps=livePlayers(x),id=x.id;
   if(!ps.length)return '<div class="card"><b class="hd">Gol in diretta</b><p class="mu">Segna prima le presenze (scheda Info) e premi Salva: poi potrai registrare i gol con un tocco.</p></div>';
   const cl=x.clock||{},sc=x.gf+'-'+x.ga;if(LIVE.sc!==undefined&&LIVE.sc!==sc)LIVE.popAt=lvNow();LIVE.sc=sc;
   const reset=!x.played&&(cl.since||+cl.base)?`<button class="s" onclick="liveClockReset('${id}')">Azzera cronometro</button>`:'';
+  const hf=lvHalf(x),half=x.played?'':hf===1?`<button class="lvhtb" onclick="liveHalf('${id}')">Fine 1° tempo</button>`
+    :hf==='int'?`<button class="lvhtb p" onclick="liveClock('${id}')">Inizio 2° tempo</button><button class="s" onclick="liveHalfUndo('${id}')">Annulla fine 1° tempo</button>`:'';
   const acts=x.played?'':`<div class="lvact lvbig"><button class="p" onclick="liveGoalPick()">${ic('plus')} Gol nostro</button><button onclick="liveOpp('${id}')">${ic('plus')} Gol ${esc(x.opp||'avversario')}</button></div>
   <div class="lvact lvsm"><button onclick="liveWho()">${ic('card','y')} Cartellino</button><button onclick="liveSave('${id}')">${ic('glove')} Rigore parato</button><button class="lvundo" onclick="liveUndo('${id}')" ${(x.events||[]).length?'':'disabled'}>${ic('undo')} Annulla</button></div>`;
   const wait=lvPending(x.id)&&LV[x.id].wait?'<p class="lvwait">In attesa di rete: gli eventi sono salvati sul telefono e partono da soli.</p>':'';
   const log=liveLog(x);
-  return `${acts}${wait}<div class="card live lvcr"><b class="hd">Cronaca</b>${log||'<p class="mu" style="margin:8px 0 0">Ancora nessun evento. Ogni tocco si salva subito, non serve premere Salva.</p>'}</div>${x.played?'':`<div class="lvend">${reset}<button class="lvfine" onclick="liveEnd('${id}')">Fine partita</button></div>`}`}
+  return `${acts}${wait}<div class="card live lvcr"><b class="hd">Cronaca</b>${log||'<p class="mu" style="margin:8px 0 0">Ancora nessun evento. Ogni tocco si salva subito, non serve premere Salva.</p>'}</div>${x.played?'':`<div class="lvend">${half}${reset}<button class="lvfine" onclick="liveEnd('${id}')">Fine partita</button></div>`}`}
 const livePlayers=x=>(x.present||[]).map(i=>mbr(x,i)).filter(m=>m&&m.role==='giocatore');
 // Pannello delle azioni: sta fisso sopra la barra e ha sempre la stessa altezza, così nessun pulsante si sposta mentre si tocca.
 function liveDockHtml(x,tab){
@@ -827,7 +843,8 @@ function liveDockHtml(x,tab){
 function liveClockHead(x,mgr){
   if(x.played)return '';const cl=x.clock||{},on=!!cl.since,used=on||+cl.base>0;if(!mgr&&!used)return '';
   const t=`<span id="lvclock" data-id="${x.id}">${lvFmt(lvElapsed(x))}</span>`;
-  return mgr?`<button class="mclk" onclick="liveClock('${x.id}')" aria-label="${on?'Metti in pausa il cronometro':'Avvia il cronometro'}">${t}<i>${on?'Pausa':used?'Riprendi':'Avvia'}</i></button>`:`<div class="mclk">${t}</div>`}
+  const hf=lvHalf(x),ph=hf==='int'?'Intervallo':hf===2?'2° T':used?'1° T':'';
+  return mgr?`<button class="mclk" onclick="liveClock('${x.id}')" aria-label="${on?'Metti in pausa il cronometro':hf==='int'?'Inizia il secondo tempo':'Avvia il cronometro'}">${t}<i>${on?'Pausa':hf==='int'?'2° tempo':used?'Riprendi':'Avvia'}</i></button>`:`<div class="mclk">${t}${ph?`<i>${ph}</i>`:''}</div>`}
 
 // Cronometro: salvato nella partita (clock:{base,since}), così lo vedono tutti e il minuto finisce nella cronaca.
 // Ora del server: ogni telefono corregge il proprio orologio, così il cronometro è uguale per tutti.
@@ -1021,4 +1038,4 @@ function evSave(id,i){const g=k=>{const el=document.getElementById(k);return el?
   closeSheet();toast('Evento corretto',true)}
 function evDel(id,i){closeSheet();ask({title:'Eliminare questo evento?',msg:'Si tolgono anche il gol o il cartellino dal risultato e dalle statistiche.',ok:'Elimina',danger:1,fn:()=>{
   lvApply(id,d=>{const old=d.events[i];if(!old)return;lvFx(d,old,-1);d.events.splice(i,1)});toast('Evento eliminato',true)}})}
-(function(){const st=document.createElement('style');st.textContent=`.lve.lved{cursor:pointer;position:relative;padding-right:26px;border-radius:10px}.lve.lved:active{background:color-mix(in srgb,var(--acf) 10%,transparent)}.lvpen{position:absolute;right:4px;top:50%;transform:translateY(-50%);color:var(--mu)}.lvpen .ic{width:14px;height:14px}.lvhint{margin:4px 0 8px;font-size:13px;white-space:normal}`;document.head.append(st)})();
+(function(){const st=document.createElement('style');st.textContent=`.lve.lved{cursor:pointer;position:relative;padding-right:26px;border-radius:10px}.lve.lved:active{background:color-mix(in srgb,var(--acf) 10%,transparent)}.lvpen{position:absolute;right:4px;top:50%;transform:translateY(-50%);color:var(--mu)}.lvpen .ic{width:14px;height:14px}.lvhint{margin:4px 0 8px;font-size:13px;white-space:normal}.lvlog li.lvht{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;padding:8px 12px;border:0;border-radius:10px;background:color-mix(in srgb,var(--tx) 8%,transparent);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mu)}.lvlog li.lvht b{color:var(--tx);font:700 15px/1 var(--num);font-variant-numeric:tabular-nums}.lvhtb{width:100%;min-height:48px;border-radius:16px;font-weight:800}`;document.head.append(st)})();
