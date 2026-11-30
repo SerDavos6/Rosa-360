@@ -330,7 +330,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=36"></script><script src="match-report.js?v=38"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=37"></script><script src="match-report.js?v=38"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -916,7 +916,11 @@ function staffInfo(m,tile){const s=staffStats(m),pal=typeof trPalmares==="functi
 function openMatchFromPlayer(id){const el=S.pd?document.querySelector(".pm"):document.querySelector(".view");
   S.ret={mid:id,pd:S.pd,tab:S.tab,sc:el?el.scrollTop:0};
   S.pd=null;if(S.tab!=="home"&&S.tab!=="cal")S.tab="home";S.mid=id;LIVE.mid=null;render();S.mt="stats";setTimeout(render,0)}
+// da una partita (es. lo Storico in Info) si apre un'altra partita; "indietro" riporta alla prima, nella stessa scheda e nello stesso punto
+function openMatchFromMatch(id){const el=document.querySelector(".view");
+  S.ret={mid:id,from:{mid:S.mid,mt:S.mt||"info",sc:el?el.scrollTop:0,ret:S.ret}};S.mid=id;S.mt=null;LIVE.mid=null;render();setTimeout(()=>{const v=document.querySelector(".view");if(v)v.scrollTop=0},0)}
 function matchBack(){const r=S.ret,cur=S.mid;S.ret=null;S.mid=null;S.mt=null;
+  if(r&&r.mid===cur&&r.from){const f=r.from;S.ret=f.ret;S.mid=f.mid;LIVE.mid=null;render();S.mt=f.mt;render();setTimeout(()=>{const el=document.querySelector(".view");if(el)el.scrollTop=f.sc||0},30);return}
   if(r&&r.mid===cur){S.tab=r.tab;S.pd=r.pd;render();setTimeout(()=>{const el=r.pd?document.querySelector(".pm"):document.querySelector(".view");if(el)el.scrollTop=r.sc||0},30);return}
   render()}
 function homeTab(t,mgr){return calView(t,mgr,true)}
