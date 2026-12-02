@@ -94,9 +94,20 @@
   }
 
   // kind "fan": versione per il profilo tifoso (dentro una propria scheda, testo sulle squadre preferite)
+  // iPhone: le notifiche web funzionano solo con l'app aggiunta alla schermata Home (e da iOS 16.4 in poi).
+  // Da Safari il browser non offre le notifiche: invece di non mostrare niente, si spiega cosa fare.
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = () => { try { return matchMedia('(display-mode: standalone)').matches || !!navigator.standalone; } catch (e) { return false; } };
+  function iosCard(fan) {
+    const head = fan ? '<b>Notifiche</b>' : '<div style="margin-top:16px"><b>Notifiche</b></div>';
+    if (!standalone()) return head + '<p class="mu" style="white-space:normal">Su iPhone le notifiche funzionano solo se aggiungi l’app alla schermata Home e la apri da lì.</p>'
+      + (typeof a2hsHow === 'function' ? '<button class="p" onclick="a2hsHow()">Come si fa</button>' : '');
+    return head + '<p class="mu" style="white-space:normal">Questo iPhone non supporta le notifiche dell’app: aggiorna iOS almeno alla versione 16.4.</p>';
+  }
+
   function pushCard(kind) {
-    if (!supported() || state === 'na') return '';
     const fan = kind === 'fan';
+    if (!supported() || state === 'na') return VAPID_PUBLIC && isIOS ? iosCard(fan) : '';
     const btn = state === 'on' ? '<button onclick="pushDisable()">Disattiva notifiche</button>' + settingsHtml(fan)
       : state === 'denied' ? '<p class="mu">Le notifiche sono bloccate: riattivale dalle impostazioni del browser per questo sito.</p>'
       : '<button class="p" onclick="pushEnable()">Attiva notifiche</button>';
