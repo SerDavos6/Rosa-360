@@ -17,6 +17,7 @@
       else {
         const reg = await navigator.serviceWorker.ready;
         state = (await reg.pushManager.getSubscription()) ? 'on' : 'off';
+        if (state === 'on' && !PF) await pfLoad();
       }
     } catch (e) { state = 'na'; }
     try { render(); } catch (e) {}
@@ -46,11 +47,57 @@
     refresh();
   };
 
+  // ---- impostazioni sul profilo: liveOff (niente notifiche della diretta), muteT (squadre silenziate da giocatori e dirigenti) ----
+  // Si salvano sull'account, quindi valgono su tutti i telefoni. Le legge la funzione "notify" su Supabase.
+  let PF = null, PFuid = null;
+  async function pfLoad() {
+    try {
+      const u = (await sb.auth.getUser()).data.user; if (!u) { PF = null; return; }
+      PFuid = u.id;
+      const r = await sb.from('docs').select('data').eq('collection', 'profiles').eq('id', u.id).maybeSingle();
+      PF = (r.data && r.data.data) || {};
+    } catch (e) { PF = null; }
+  }
+  async function pfSet(patch) {
+    if (!PF || !PFuid) return toast('Impostazione non salvata: riprova.');
+    const prev = PF; PF = Object.assign({}, PF, patch); try { render(); } catch (e) {}
+    const r = await sb.rpc('merge_doc', { c: 'profiles', i: PFuid, p: patch });
+    if (r.error) { PF = prev; try { render(); } catch (e) {} toast('Impostazione non salvata: riprova.'); }
+  }
+  window.pushLiveToggle = () => pfSet({ liveOff: !(PF && PF.liveOff) });
+  window.pushTeamToggle = tid => {
+    const cur = (PF && Array.isArray(PF.muteT)) ? PF.muteT : [];
+    pfSet({ muteT: cur.includes(tid) ? cur.filter(x => x !== tid) : [...cur, tid] });
+  };
+  window.pushTest = async () => {
+    try {
+      const r = await sb.rpc('push_test');
+      if (r.error) throw r.error;
+      toast('Notifica di prova inviata: dovrebbe arrivare tra pochi secondi.', true);
+    } catch (e) { toast('Prova non riuscita: ' + ((e && e.message) || 'errore')); }
+  };
+  const chip = (on, act, lbl) => `<button class="chip${on ? ' on' : ''}" onclick="${act}" aria-pressed="${on}">${on ? 'Attive' : 'Disattivate'}</button>`;
+  const rowH = (name, btn) => `<div class="row" style="align-items:center;margin-top:8px;flex-wrap:nowrap"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${name}</span>${btn}</div>`;
+  function settingsHtml(fan) {
+    if (state !== 'on' || !PF) return '';
+    let h = rowH('Diretta (gol, intervallo)', chip(!PF.liveOff, 'pushLiveToggle()'));
+    if (!fan) {
+      // giocatori e dirigenti: possono silenziare una propria squadra (i tifosi lo fanno già dai preferiti)
+      try {
+        const mine = [...new Set(S.members.filter(m => m.uid === S.uid).map(m => m.tid))].map(id => S.teams.find(t => t.id === id)).filter(Boolean);
+        const mt = Array.isArray(PF.muteT) ? PF.muteT : [];
+        if (mine.length) h += '<div class="mu" style="white-space:normal;margin-top:12px">Avvisi delle tue squadre:</div>'
+          + mine.map(t => rowH(esc(t.name || 'Squadra'), `<button class="chip${mt.includes(t.id) ? '' : ' on'}" data-tid="${esc(t.id)}" onclick="pushTeamToggle(this.dataset.tid)" aria-pressed="${!mt.includes(t.id)}">${mt.includes(t.id) ? 'Disattivate' : 'Attive'}</button>`)).join('');
+      } catch (e) {}
+    }
+    return h + '<p style="margin:12px 0 0"><button onclick="pushTest()">Prova notifica</button></p>';
+  }
+
   // kind "fan": versione per il profilo tifoso (dentro una propria scheda, testo sulle squadre preferite)
   function pushCard(kind) {
     if (!supported() || state === 'na') return '';
     const fan = kind === 'fan';
-    const btn = state === 'on' ? '<button onclick="pushDisable()">Disattiva notifiche</button>'
+    const btn = state === 'on' ? '<button onclick="pushDisable()">Disattiva notifiche</button>' + settingsHtml(fan)
       : state === 'denied' ? '<p class="mu">Le notifiche sono bloccate: riattivale dalle impostazioni del browser per questo sito.</p>'
       : '<button class="p" onclick="pushEnable()">Attiva notifiche</button>';
     const txt = fan ? 'Ricevi un avviso quando una delle tue squadre preferite fissa una partita, durante la diretta (gol, intervallo) e a fine partita.'
@@ -106,7 +153,14 @@
         if (++n > 40) return clearInterval(t);   // dopo 20 secondi lascia perdere: l'app resta dov'è
         if (!S || !S.profile || !S.matches || !S.teams.length) return;
         const x = S.matches.find(m => m.id === PID);
-        if (!x) { if (n > 16) clearInterval(t); return; }   // partita non trovata (es. tifoso senza la squadra aperta)
+        if (!x) { if (n > 30) clearInterval(t); return; }   // partita non trovata: l'app resta dov'è
+        if (S.fan) {   // tifoso: squadra e partita le apre il link ?squadra= (openLink), qui si sceglie solo la scheda
+          if (S.mid !== x.id) return;
+          clearInterval(t);
+          try { history.replaceState({}, document.title, location.pathname); } catch (e) {}
+          if (!x.played) { S.mt = 'live'; setTimeout(render, 0); }
+          return;
+        }
         clearInterval(t);
         if (S.teams.some(tm => tm.id === x.tid)) S.tid = x.tid;
         S.tab = 'home'; S.pd = null; S.mid = x.id;

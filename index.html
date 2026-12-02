@@ -361,7 +361,7 @@ img.rn-lg{background:#fff}
 .rn-go.on{background:color-mix(in srgb,var(--on) 22%,transparent);color:var(--on)}
 .rn-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rn-two .rn-go{font-size:14px;padding:0 8px}
 .rn-cnt{text-align:center;font-size:12px;opacity:.85;margin-top:8px}
-`;document.head.append(st)})();</script><script src="tifoso.js?v=18"></script><script src="push.js?v=6"></script><script src="collega.js?v=3"></script>
+`;document.head.append(st)})();</script><script src="tifoso.js?v=18"></script><script src="push.js?v=7"></script><script src="collega.js?v=3"></script>
 <script src="torneo.js?v=32"></script><script src="matchday.js?v=14"></script>
 
 <script>
@@ -1193,7 +1193,7 @@ async function updatePassword(){
 let LINK=(()=>{try{const v=new URLSearchParams(location.search).get("squadra");return v&&/^[\w.:@+~-]{1,120}$/.test(v)?v:null}catch(e){return null}})();
 function openLink(){const id=LINK;if(!id)return;LINK=null;
   try{const u=new URL(location.href);u.searchParams.delete("squadra");history.replaceState({},"",u.pathname+u.search+u.hash)}catch(e){}
-  if(typeof fanOpen==="function")fanOpen(id)}
+  if(typeof fanOpen==="function")fanOpen(id,new URLSearchParams(location.search).get("partita")||undefined)}
 async function boot(){
   if(SB_URL.startsWith("INCOLLA")){$("app").innerHTML=plain('<div class="card"><b>Configurazione mancante.</b><p class="mu">Inserisci Project URL e anon key di Supabase all\u2019inizio dello script.</p></div>');return}
   const{data:{session}}=await sb.auth.getSession();
