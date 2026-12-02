@@ -257,7 +257,7 @@ window.fanRender=function(){
   const a=$("app"),old=a.querySelector(".view"),oldTop=old?old.scrollTop:0,fx=fxBefore();
   const t=S.tid&&S.teams.find(x=>x.id===S.tid);
   if(t||!F.tour||!F.tour.bracket)window.trExt=null;   // il torneo a gironi "esterno" vale solo nella pagina del torneo cercato
-  applyTheme(t?t.color:null,t?t.bg:null);applyMode();syncBar();
+  themeOnce(t?t.color:null,t?t.bg:null);
   let html,key;
   if(t){html=teamHtml(t);key=["f",S.tid,S.tab,S.mid||"",S.cs||"",S.rk||"",S.ps||""].join("|")}
   else if(F.tour){html=plain(tourHtml());key="ft|"+F.tour.name+"|"+(F.ts||"")+"|"+(S.tr&&S.tr.v||"")+(S.tr&&S.tr.g||"")+(S.tr&&S.tr.c||"")}

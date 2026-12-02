@@ -361,7 +361,7 @@ img.rn-lg{background:#fff}
 .rn-go.on{background:color-mix(in srgb,var(--on) 22%,transparent);color:var(--on)}
 .rn-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rn-two .rn-go{font-size:14px;padding:0 8px}
 .rn-cnt{text-align:center;font-size:12px;opacity:.85;margin-top:8px}
-`;document.head.append(st)})();</script><script src="tifoso.js?v=18"></script><script src="push.js?v=8"></script><script src="collega.js?v=3"></script>
+`;document.head.append(st)})();</script><script src="tifoso.js?v=19"></script><script src="push.js?v=8"></script><script src="collega.js?v=3"></script>
 <script src="torneo.js?v=32"></script><script src="matchday.js?v=14"></script>
 
 <script>
@@ -441,6 +441,8 @@ function applyTheme(c,b){const s=document.documentElement.style;
   s.setProperty("--bg",mix(c,"#f4f6fa",5));s.setProperty("--sf","#ffffff");s.setProperty("--tx","#0f172a");s.setProperty("--dg","#c62828");
   s.setProperty("--bd",mix(c,"#e5e9f0",8));s.setProperty("--mu","#55637a");s.setProperty("--ac2",mix(c,"#ffffff",16));
   s.setProperty("--on",on);s.setProperty("--hero",heroGrad(c));s.setProperty("--hx",on);s.setProperty("--hi",on);s.setProperty("--hc",c);setBg(s,b)}
+// colori: si ricalcolano solo quando cambiano squadra, tema o modalità (leggere gli stili calcolati a ogni disegno costa caro)
+let THK=null;function themeOnce(c,b){let dk=false;try{dk=matchMedia("(prefers-color-scheme: dark)").matches}catch(e){}const k=[c,b,getMode(),dk].join("|");if(k===THK)return;THK=k;applyTheme(c,b);applyMode();syncBar()}
 function syncBar(){const c=getComputedStyle(document.documentElement).getPropertyValue("--sf").trim(),m=document.querySelector("meta[name=theme-color]");if(m&&/^#[0-9a-f]{6}$/i.test(c))m.setAttribute("content",c)}
 function dominant(img){const c=document.createElement("canvas");c.width=c.height=48;const x=c.getContext("2d");x.drawImage(img,0,0,48,48);const d=x.getImageData(0,0,48,48).data,b={};
   for(let i=0;i<d.length;i+=4){if(d[i+3]<200)continue;const r=d[i],g=d[i+1],bl=d[i+2],mx=Math.max(r,g,bl),mn=Math.min(r,g,bl);if(mx>235&&mn>220)continue;if(mx<40)continue;
@@ -506,7 +508,7 @@ const del=p=>S.db.doc(p).delete();
 // ---- calcolo overall ----
 const W={P:[5,3],D:[3,2.5],C:[2.5,2],A:[2,1.5]};
 // ---- stagioni (da settembre ad agosto) ----
-const seasonOf=d=>{const y=+d.slice(0,4),m=+d.slice(5,7),s=m>=9?y:y-1;return s+"/"+String(s+1).slice(2)};
+const SOC=new Map();const seasonOf=d=>{let r=SOC.get(d);if(r)return r;const y=+d.slice(0,4),m=+d.slice(5,7),s=m>=9?y:y-1;r=s+"/"+String(s+1).slice(2);SOC.set(d,r);return r};
 const curSeason=()=>{const n=new Date();return seasonOf(n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-01")};
 function activeSeason(){if(!S.season){let v=null;try{v=localStorage.getItem("season")}catch(e){}S.season=v||curSeason()}return S.season}
 const inSeason=x=>{const s=activeSeason();return s==="all"||seasonOf(x.date||"2000-01-01")===s};
@@ -596,11 +598,11 @@ function morphInto(root,html){
   kids(root,t.content)}
 function render(){
   if(!S.db)return;const a=$("app"),old=a.querySelector(".view"),oldTop=old?old.scrollTop:0,fx=fxBefore();
-  if(!S.profile){applyTheme(null,null);applyMode();syncBar();morphInto(a,plain(regView()));keepScroll("reg",oldTop);return}
+  if(!S.profile){themeOnce(null,null);morphInto(a,plain(regView()));keepScroll("reg",oldTop);return}
   const mine=S.members.filter(m=>m.uid===S.uid);
   if(!S.tidInit&&S.teams.length&&mine.length){S.tidInit=true;if(!S.tid){const ids=[...new Set(mine.map(m=>m.tid))].filter(id=>S.teams.some(t=>t.id===id));S.tid=ids.length===1?ids[0]:null}}
   const team=S.teams.find(t=>t.id===S.tid);
-  applyTheme(team&&myMember()?team.color:null,team&&myMember()?team.bg:null);applyMode();syncBar();
+  themeOnce(team&&myMember()?team.color:null,team&&myMember()?team.bg:null);
   if(!team||!myMember()){morphInto(a,plain(homeView(mine)));keepScroll("home",oldTop);return}
   morphInto(a,teamView(team));
   keepScroll([S.tab,S.mid||"",S.cs||"",S.rk||"",S.ps||""].join("|"),oldTop);fxAfter(fx);
@@ -773,7 +775,9 @@ const rate=s=>Math.max(4,Math.min(10,6+(s.g||0)+.6*(s.a||0)-(s.og||0)-.3*(s.y||0
 function mvp(x){if(x.mvp&&(x.present||[]).includes(x.mvp)){const m=mbr(x,x.mvp);if(m)return{r:rate((x.stats||{})[x.mvp]||{}),m}}let b=null;for(const id of x.present||[]){const m=mbr(x,id),s=(x.stats||{})[id];if(!m||!s)continue;let r=rate(s);if(m.pos==="P"&&!(s.gs>0))r+=1;r=Math.min(10,r);if(!b||r>b.r)b={r,m}}return b}
 function scorerList(x){return Object.entries(x.stats||{}).filter(([,s])=>s.g>0).map(([id,s])=>[mbr(x,id)?.nick,s.g]).filter(a=>a[0]).sort((a,b)=>b[1]-a[1]).map(([n,g])=>n+(g>1?" ×"+g:""))}
 function scorers(x){return Object.entries(x.stats||{}).filter(([,s])=>s.g>0).map(([id,s])=>[mbr(x,id)?.nick,s.g]).filter(a=>a[0]).sort((a,b)=>b[1]-a[1]).map(([n,g])=>n+(g>1?" x"+g:"")).join(", ")}
-function dt(d){const o=new Date(d+"T12:00");return{d:o.getDate(),m:o.toLocaleString("it-IT",{month:"short"}).toUpperCase().replace(".",""),f:o.toLocaleDateString("it-IT",{day:"numeric",month:"short",year:"numeric"}).toUpperCase().replace(/\./g,"")}}
+// date già formattate: toLocaleString è lento sui telefoni e la stessa data si disegna molte volte a ogni schermata
+const DTC=new Map();function dt(d){let r=DTC.get(d);if(!r){r=dt0(d);DTC.set(d,r)}return r}
+function dt0(d){const o=new Date(d+"T12:00");return{d:o.getDate(),m:o.toLocaleString("it-IT",{month:"short"}).toUpperCase().replace(".",""),f:o.toLocaleDateString("it-IT",{day:"numeric",month:"short",year:"numeric"}).toUpperCase().replace(/\./g,"")}}
 function heroMatch(x,t){const mv=mvp(x),sc=scorerList(x);
   return `<div class="hero2" onclick="S.mid='${x.id}';render()">${t.logo?`<img loading="lazy" decoding="async" class="wm" src="${safeSrc(t.logo)}" alt="">`:""}<div class="eb">Ultima partita · ${dt(x.date).f}</div><div class="big"><span class="t" style="font-size:${nameFs(t.name,15,11)}px">${esc(t.name)}</span><b>${esc(x.gf)} – ${esc(x.ga)}</b><span class="t" style="font-size:${nameFs(x.opp,15,11)}px">${esc(x.opp)}</span></div>${sc.length?`<ul class="scl">${sc.map(n=>`<li>${ic("ball")}${esc(n)}</li>`).join("")}</ul>`:""}${mv?`<span class="mvp">${ic("trophy")} MVP ${esc(mv.m.nick)} · ${mv.r.toFixed(1)}</span>`:""}</div>`}
 // Dimensione del nome: non si spezza mai una parola a metà; se la parola più lunga non ci sta, il carattere si rimpicciolisce.
@@ -1152,7 +1156,10 @@ function makeClaude(uid){
       const full=async()=>{const r=await T().select("id,data").eq("collection",c);if(r.error)return e&&e({code:r.error.code});rows=new Map(r.data.map(x=>[x.id,x]));emit()};
       const boot=async()=>{if(opt&&opt.recent){const r=await T().select("id,data").eq("collection",c).gte("data->>date",opt.recent);if(!r.error&&!rows){rows=new Map(r.data.map(x=>[x.id,x]));emit();
         // la stagione in corso è già a schermo: le stagioni vecchie arrivano un attimo dopo, senza rallentare l'apertura
-        await new Promise(ok=>setTimeout(()=>window.requestIdleCallback?requestIdleCallback(ok,{timeout:1500}):ok(),800))}}await full()};
+        await new Promise(ok=>setTimeout(()=>window.requestIdleCallback?requestIdleCallback(ok,{timeout:1500}):ok(),800));
+        // poi solo le stagioni vecchie (e le partite senza data): la stagione in corso c'è già, non si riscarica
+        const o=await T().select("id,data").eq("collection",c).or("data->>date.lt."+opt.recent+",data->>date.is.null");
+        if(!o.error){o.data.forEach(x=>{if(!rows.has(x.id))rows.set(x.id,x)});emit();return}}}await full()};
       fulls.add(full);boot();
       return listen(c,p=>{
         if(rows&&(p.eventType==="INSERT"||p.eventType==="UPDATE")&&p.new&&p.new.collection===c&&p.new.id!=null&&p.new.data!==undefined){rows.set(p.new.id,{id:p.new.id,data:p.new.data});soon()}
