@@ -1,9 +1,9 @@
 // Service worker v10: la pagina si apre subito dalla copia salvata e si aggiorna dietro le quinte;
 // i file fissi (script, icone, font, libreria) escono subito dalla copia salvata e si aggiornano dietro le quinte.
 // Non tocca Supabase né le richieste non-GET, così i dati restano sempre aggiornati.
-const V = 'squadra-v165';
+const V = 'squadra-v166';
 const SUPA = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
-const SHELL = ['./', 'index.html', 'ui-extra.js?v=37', 'match-report.js?v=39', 'fluido.js?v=12', 'tifoso.js?v=18', 'push.js?v=5', 'collega.js?v=3', 'torneo.js?v=32', 'matchday.js?v=14', 'rendering.js?v=13', 'rigori.js?v=3','manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'];
+const SHELL = ['./', 'index.html', 'ui-extra.js?v=37', 'match-report.js?v=39', 'fluido.js?v=12', 'tifoso.js?v=18', 'push.js?v=6', 'collega.js?v=3', 'torneo.js?v=32', 'matchday.js?v=14', 'rendering.js?v=13', 'rigori.js?v=3','manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'];
 const EXT = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const good = res => res && (res.ok || res.type === 'opaque');
 self.addEventListener('install', e => {
@@ -21,7 +21,10 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) {}
   e.waitUntil(self.registration.showNotification(d.title || 'Rosa 360', {
-    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || undefined, data: { url: d.url || './' }
+    // stesso tag = la notifica prende il posto della precedente (diretta: una sola notifica che si aggiorna col risultato);
+    // renotify: suona/vibra di nuovo anche se sostituisce (gol), false = aggiornamento silenzioso (assist, correzioni)
+    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || undefined, renotify: !!(d.tag && d.renotify),
+    timestamp: Date.now(), data: { url: d.url || './' }
   }));
 });
 self.addEventListener('notificationclick', e => {

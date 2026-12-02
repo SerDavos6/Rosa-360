@@ -53,8 +53,8 @@
     const btn = state === 'on' ? '<button onclick="pushDisable()">Disattiva notifiche</button>'
       : state === 'denied' ? '<p class="mu">Le notifiche sono bloccate: riattivale dalle impostazioni del browser per questo sito.</p>'
       : '<button class="p" onclick="pushEnable()">Attiva notifiche</button>';
-    const txt = fan ? 'Ricevi un avviso quando una delle tue squadre preferite fissa una partita o inserisce un risultato.'
-                    : 'Ricevi un avviso quando viene fissata una partita o inserito un risultato.';
+    const txt = fan ? 'Ricevi un avviso quando una delle tue squadre preferite fissa una partita, durante la diretta (gol, intervallo) e a fine partita.'
+                    : 'Ricevi un avviso quando viene fissata una partita, durante la diretta (gol, intervallo) e a fine partita.';
     return (fan ? '<b>Notifiche</b>' : '<div style="margin-top:16px"><b>Notifiche</b></div>') + '<p class="mu" style="white-space:normal">' + txt + '</p>' + btn;
   }
   window.pushCard = pushCard;
@@ -90,11 +90,31 @@
     if (document.getElementById('sheet') || document.getElementById('a2hs') || typeof sheet !== 'function') return;   // non sovrapporre altre finestre
     clearInterval(askTimer);
     askSet(Date.now() + 864e5);   // se la chiude toccando fuori, non la rivede prima di domani
-    const txt = isMemberNow() ? 'Ti avvisiamo quando la tua squadra fissa una partita o inserisce un risultato.'
-                              : 'Ti avvisiamo quando una delle tue squadre preferite fissa una partita o inserisce un risultato.';
+    const txt = isMemberNow() ? 'Ti avvisiamo quando la tua squadra fissa una partita, a ogni gol della diretta e a fine partita.'
+                              : 'Ti avvisiamo quando una delle tue squadre preferite fissa una partita, a ogni gol della diretta e a fine partita.';
     sheet('<h2 style="margin-top:0">Vuoi ricevere gli avvisi?</h2><p class="mu">' + txt + ' Puoi cambiare idea quando vuoi da Profilo → Aspetto.</p>'
       + '<div class="row" style="margin-top:14px"><button class="p" onclick="pushAskYes()">Attiva notifiche</button><button onclick="pushAskLater()">Più tardi</button></div>'
       + '<p style="margin:12px 0 0;text-align:center"><button class="s" onclick="pushAskNever()">Non chiedere più</button></p>');
+  }
+
+  // ---- tocco su una notifica della diretta: apre direttamente quella partita (?partita=<id>) ----
+  const PID = (() => { try { const v = new URLSearchParams(location.search).get('partita'); return v && /^[\w.:@+~-]{1,120}$/.test(v) ? v : null; } catch (e) { return null; } })();
+  if (PID) {
+    let n = 0;
+    const t = setInterval(() => {
+      try {
+        if (++n > 40) return clearInterval(t);   // dopo 20 secondi lascia perdere: l'app resta dov'è
+        if (!S || !S.profile || !S.matches || !S.teams.length) return;
+        const x = S.matches.find(m => m.id === PID);
+        if (!x) { if (n > 16) clearInterval(t); return; }   // partita non trovata (es. tifoso senza la squadra aperta)
+        clearInterval(t);
+        if (S.teams.some(tm => tm.id === x.tid)) S.tid = x.tid;
+        S.tab = 'home'; S.pd = null; S.mid = x.id;
+        try { history.replaceState({}, document.title, location.pathname); } catch (e) {}
+        render();   // la prima apertura di una partita azzera la scheda: la diretta si sceglie subito dopo
+        if (!x.played) { S.mt = 'live'; setTimeout(render, 0); }
+      } catch (e) { clearInterval(t); }
+    }, 500);
   }
 
   addEventListener('load', () => {
