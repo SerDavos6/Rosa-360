@@ -453,9 +453,14 @@ function dominant(img){const c=document.createElement("canvas");c.width=c.height
 const IMG_BUCKET="immagini",isData=s=>typeof s==="string"&&s.startsWith("data:");
 const dataToBlob=d=>{const m=/^data:([^;]+);base64,(.*)$/.exec(d||"");if(!m)return null;const bin=atob(m[2]),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:m[1]})};
 // Restituisce l'indirizzo pubblico dell'immagine; se il caricamento non riesce restituisce l'immagine com'era, così l'app funziona comunque.
+// lo spazio file può non accettare il formato WebP: in quel caso l'immagine si converte in PNG (stessa grandezza, trasparenza conservata)
+const toPng=d=>new Promise(ok=>{const i=new Image();i.onload=()=>{try{const c=document.createElement("canvas");c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext("2d").drawImage(i,0,0);ok(c.toDataURL("image/png"))}catch(e){ok(null)}};i.onerror=()=>ok(null);i.src=d});
+let noWebp=false;try{noWebp=localStorage.getItem("noWebp")==="1"}catch(e){}
 async function sbUpload(d,folder){
-  try{const b=dataToBlob(d);if(!b)return d;const ext=b.type==="image/jpeg"?"jpg":b.type==="image/webp"?"webp":"png",path=(folder||"misc")+"/"+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+"."+ext;
+  try{if(noWebp&&/^data:image\/webp/.test(d||"")){const p=await toPng(d);if(p)d=p}
+    const b=dataToBlob(d);if(!b)return d;const ext=b.type==="image/jpeg"?"jpg":b.type==="image/webp"?"webp":"png",path=(folder||"misc")+"/"+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+"."+ext;
     const r=await sb.storage.from(IMG_BUCKET).upload(path,b,{contentType:b.type,cacheControl:"31536000",upsert:false});
+    if(r.error&&b.type==="image/webp"&&/mime|type/i.test(r.error.message||"")){noWebp=true;try{localStorage.setItem("noWebp","1")}catch(e){}const p=await toPng(d);if(p)return sbUpload(p,folder)}
     if(r.error){window.__upErr=r.error.message||String(r.error);toast("Immagine non caricata nello spazio file: la salvo nel database.");return d}return sb.storage.from(IMG_BUCKET).getPublicUrl(path).data.publicUrl}catch(e){window.__upErr=(e&&e.message)||String(e);toast("Immagine non caricata nello spazio file: la salvo nel database.");return d}}
 function migCard(t){const n=S.members.filter(m=>m.tid===t.id&&isData(m.photo)).length+(isData(t.logo)?1:0)+S.matches.filter(x=>x.tid===t.id&&isData(x.oppLogo)).length;
   return `<div class="card"><b>Immagini</b><p class="mu">${n?n+" immagini sono ancora salvate dentro il database. Spostarle rende l’app più veloce.":"Tutte le immagini sono già fuori dal database."}</p>${n?'<button onclick="migraImmagini()">Sposta ora</button>':""}</div>`}
