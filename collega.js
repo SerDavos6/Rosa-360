@@ -110,6 +110,25 @@
           try { S.db.doc('matches/' + m.id).update({ oppLogo: nl }).catch(() => { delete WB[key]; m.oppLogo = old; }); } catch (e) { delete WB[key]; }
         }
       });
+      // partite senza logo: prendono quello dell'ultima partita contro una squadra con lo stesso nome
+      const nk = m => m.tid + '|' + String(m.opp || '').trim().toLowerCase();
+      const last = {};
+      S.matches.forEach(m => {
+        if (!isHttps(m.oppLogo) || !String(m.opp || '').trim()) return;
+        const k = nk(m);
+        if (!last[k] || String(m.date || '') > last[k].d) last[k] = { u: m.oppLogo, d: String(m.date || '') };
+      });
+      S.matches.forEach(m => {
+        if (m.oppLogo || !String(m.opp || '').trim()) return;
+        const f = last[nk(m)];
+        if (!f) return;
+        m.oppLogo = f.u;                                   // subito a schermo
+        const key = m.id + '|' + f.u;
+        if (mgr && !WB[key] && m.tid === S.tid) {          // e lo salva, così lo vedono anche tifosi e condivisioni
+          WB[key] = 1;
+          try { S.db.doc('matches/' + m.id).update({ oppLogo: f.u }).catch(() => { delete WB[key]; m.oppLogo = ''; }); } catch (e) { delete WB[key]; }
+        }
+      });
       loadOppLogos();
     } catch (e) {}
   };
