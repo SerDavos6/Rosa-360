@@ -956,7 +956,7 @@ function openNm(){S.nm=true;S.nmOpp=null;S.nmSug=null;render();toTop()}
 async function addMatch(){
   if(!v("md")||!v("mo"))return;
   const pf=phaseRead("m");if(!pf)return;
-  const op=S.nmOpp&&S.nmOpp.name===v("mo")?S.nmOpp:null,id=rid()+rid(),match={tid:S.tid,location:v("ml"),field:v("mc"),time:v("mh"),date:v("md"),opp:v("mo"),tourn:v("mt"),oppLogo:logoTmp||(op&&/^https:\/\//.test(op.logo||"")?op.logo:""),played:false,gf:0,ga:0,present:[],stats:{},...pf,...(op?{oppTid:op.id}:{})};
+  const op=S.nmOpp&&S.nmOpp.name===v("mo")?S.nmOpp:null,id=rid()+rid(),match={tid:S.tid,location:v("ml"),field:v("mc"),time:v("mh"),date:v("md"),opp:v("mo"),tourn:v("mt"),oppLogo:logoTmp||(op&&/^https:\/\//.test(op.logo||"")?op.logo:"")||(S.matches.filter(x=>x.tid===S.tid&&x.oppLogo&&String(x.opp||"").trim().toLowerCase()===v("mo").toLowerCase()).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).oppLogo||"",played:false,gf:0,ga:0,present:[],stats:{},...pf,...(op?{oppTid:op.id}:{})};
   try{await S.db.doc("matches/"+id).set(match);logoTmp=null;S.nmOpp=null;S.nmSug=null;S.mid=id;S.nm=false;
     S.err="";
   }catch(e){S.err="Impossibile creare la partita: verifica la connessione e riprova."}
