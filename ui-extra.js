@@ -2,7 +2,7 @@
 (function(){const st=document.createElement('style');st.textContent=`.splash{display:grid;place-items:center;gap:10px;min-height:70vh;text-align:center}.splash img{border-radius:24px;animation:spl 1.4s ease-in-out infinite}@keyframes spl{50%{transform:scale(1.07);opacity:.75}}
 #offline{position:fixed;top:0;left:0;right:0;z-index:90;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px;background:#b3261e;color:#fff;text-align:center;font-size:13px;font-weight:600}
 .fmrow{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:4px}.fmx{flex:1 0 68px;min-width:68px;border-radius:12px;padding:8px 5px;text-align:center;color:#0b1220}.fmx b{display:block;font-size:17px}.fmx span{display:block;margin-top:2px;font-size:10.5px;line-height:1.15;font-weight:600;opacity:.85;white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:none}.fmx.v{background:#34d399}.fmx.n{background:#fbbf24}.fmx.p{background:#f87171}
-.a2hs{position:fixed;left:12px;right:12px;bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 12px);max-width:560px;margin:0 auto;z-index:55;display:flex;align-items:center;gap:8px;background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:16px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.3)}.a2hs span{flex:1;font-weight:600;font-size:14px}
+.a2hs{position:fixed;left:12px;right:12px;bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 12px);max-width:560px;margin:0 auto;z-index:55;display:flex;align-items:center;gap:8px;background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:16px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.3)}.a2hs span{flex:1;font-weight:600;font-size:14px}body:has(#a2hs) .view .pg{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 104px)}
 .lvclk{display:flex;align-items:center;gap:8px;margin:8px 0}.lvclk b{font-size:26px;font-variant-numeric:tabular-nums;margin-right:auto}.stps{padding-left:20px;line-height:1.7}`;document.head.append(st)})();
 
 // Pannello dal basso (resta fuori da #app, quindi non sparisce quando l'app si ridisegna).
@@ -321,3 +321,24 @@ function playerViz(m){if(!m||m.role!=='giocatore')return '';
 .vzl{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 4px;font-size:12px;color:var(--mu)}.vzl span{display:inline-flex;align-items:center;gap:6px}.vzl i{width:10px;height:10px;border-radius:3px;display:inline-block}
 .vzm{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.vzm>div{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column}.vzm b{font:600 24px var(--num)}.vzm span{font-size:12px;color:var(--mu)}
 .vzb{margin-top:12px}.vzt{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px}.vzt span{color:var(--mu)}.vzr{height:8px;border-radius:99px;background:var(--bd);overflow:hidden}.vzr i{display:block;height:100%;border-radius:99px}`;document.head.append(st)})();
+
+// ===== Disponibilità: infortunati e squalificati =====
+// Infortunio: data "fino al" salvata nella carta (m.inj), la mette il dirigente o il giocatore stesso.
+// Squalifica: automatica per la partita successiva dello stesso torneo dopo un rosso (o due gialli) nella partita precedente.
+const avDay=()=>{const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0')};
+function injUntil(m,day){return m&&m.inj&&m.inj>=(day||avDay())?m.inj:''}
+function suspFor(m,x){if(!m||!x||!x.tourn||x.played)return false;
+  const prev=(S.matches||[]).filter(p=>p.tid===x.tid&&p.id!==x.id&&p.played&&p.tourn===x.tourn&&p.date&&p.date<=x.date).sort((a,b)=>a.date<b.date?1:-1)[0];
+  const s=prev&&(prev.stats||{})[m.id];return !!(s&&(+s.r>0||+s.y>=2))}
+function nextOf(tid){const d=avDay();return (S.matches||[]).filter(x=>x.tid===tid&&!x.played&&x.date>=d).sort((a,b)=>a.date<b.date?-1:1)[0]||null}
+// stato di un giocatore per una partita (o per la prossima della squadra): {k:'inj'|'sq', t:testo breve, l:testo lungo}
+function unavail(m,x){if(!m||m.role!=='giocatore')return null;x=x||nextOf(m.tid);
+  const i=injUntil(m,x&&x.date);if(i){const o=dt(i);return{k:'inj',t:'INF',l:'infortunato fino al '+o.d+' '+o.m.toLowerCase()}}
+  if(suspFor(m,x))return{k:'sq',t:'SQ',l:'squalificato'};return null}
+function unavailLine(x,ms){const l=(ms||[]).map(m=>[m,unavail(m,x)]).filter(a=>a[1]);if(!l.length)return'';
+  return `<div class="rn-out"><b>Indisponibili</b> ${l.map(([m,u])=>`<span class="uv ${u.k}">${esc(m.nick)} <small>${esc(u.l)}</small></span>`).join('')}</div>`}
+const unavailTag=(m,x)=>{const u=unavail(m,x);return u?`<span class="uvt ${u.k}" title="${esc(u.l)}">${u.t}</span>`:''};
+(function(){const st=document.createElement('style');st.textContent=`.rn-out{margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.18);font-size:12.5px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.rn-out>b{font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.85}.rn-out .uv{font-weight:700}.rn-out .uv small{font-weight:500;opacity:.85}
+.uvt{display:inline-block;padding:1px 5px;border-radius:5px;font:800 10px/1.4 var(--ui);letter-spacing:.04em;color:#fff;vertical-align:middle;margin-left:4px}.uvt.inj{background:#d97706}.uvt.sq{background:#dc2626}
+.rn-plain .rn-out{margin:0;padding:0;background:none}
+.fut .uvt{position:absolute;right:10px;top:10px;margin:0;z-index:1;box-shadow:0 1px 4px rgba(0,0,0,.35)}`;document.head.append(st)})();

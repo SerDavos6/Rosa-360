@@ -55,9 +55,9 @@ button.p{font-weight:800}
 .rn-x{font:800 34px/1 var(--num);opacity:.9}
 .rn-lg{font:800 20px var(--num)}
 .rn-go{border-radius:14px;font-weight:800}
-.rn-two .rn-go{background:transparent;color:var(--on);border:1.5px solid color-mix(in srgb,var(--on) 55%,transparent)}
-.rn-two .rn-go.on{background:color-mix(in srgb,var(--on) 18%,transparent)}
-.rn-go[onclick*="liveStart"],.rn-two .rn-go[onclick*="liveStart"]{background:var(--hl);color:var(--hlx);border:0}
+.rn-two .rn-go{background:transparent;color:var(--on);border:2px solid var(--on)}
+.rn-two .rn-go.on{background:color-mix(in srgb,var(--on) 14%,transparent)}
+/* Avvia la diretta nel colore della squadra (scuro sul colore squadra), non più giallo fisso */.rn-go[onclick*="liveStart"],.rn-two .rn-go[onclick*="liveStart"]{background:var(--on);color:var(--acf);border:2px solid var(--on)}
 
 /* ultime partite: esito in quadratini V/N/P */
 .rb,.hrow .rb{color:#fff;border-radius:7px}
@@ -91,6 +91,7 @@ button.p{font-weight:800}
 
 /* ---- torneo ---- */
 .trt th{font-size:11px;letter-spacing:.04em;color:var(--mu)}
+/* la mia squadra: riga colorata, ben visibile */.trt tr.me td{background:color-mix(in srgb,var(--acf) 20%,transparent);font-weight:800}.trt tr.me td:first-child{box-shadow:inset 3px 0 0 var(--acf)}
 .tbx{border-radius:14px}
 .tbt{letter-spacing:.06em}
 
