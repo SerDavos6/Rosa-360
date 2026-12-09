@@ -91,6 +91,7 @@ button.p{font-weight:800}
 
 /* ---- torneo ---- */
 .trt th{font-size:11px;letter-spacing:.04em;color:var(--mu)}
+/* la mia squadra: riga colorata, ben visibile */.trt tr.me td{background:color-mix(in srgb,var(--acf) 20%,transparent);font-weight:800}.trt tr.me td:first-child{box-shadow:inset 3px 0 0 var(--acf)}
 .tbx{border-radius:14px}
 .tbt{letter-spacing:.06em}
 

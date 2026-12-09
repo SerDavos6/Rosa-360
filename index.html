@@ -363,7 +363,7 @@ img.rn-lg{background:#fff}
 .rn-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rn-two .rn-go{font-size:14px;padding:0 8px}
 .rn-cnt{text-align:center;font-size:12px;opacity:.85;margin-top:8px}
 `;document.head.append(st)})();</script><script src="tifoso.js?v=19"></script><script src="push.js?v=8"></script><script src="collega.js?v=4"></script>
-<script src="torneo.js?v=32"></script><script src="matchday.js?v=15"></script>
+<script src="torneo.js?v=32"></script><script src="matchday.js?v=16"></script>
 
 <script>
 const POS={P:"Portiere",D:"Difensore",C:"Centrocampista",A:"Attaccante"};
@@ -500,14 +500,27 @@ function matchLogo(inp,id){const f=inp.files[0];if(!f)return;readLogo(f,async d=
 async function init(){
   const user=await claude.use("user"),db=await claude.use("db");
   if(!user||!db){$("app").innerHTML=plain('<div class="card"><b>Accedi per usare l’app.</b><p class="mu">Serve un account e il database condiviso: riprova a entrare o ricarica la pagina.</p></div>');return}
-  S.db=(typeof fluidDb==="function"?fluidDb(db):db);S.uid=await user.id();
+  S.db=(typeof fluidDb==="function"?fluidDb(db):db);S.uid=await user.id();S.loaded=new Set();
   if(typeof lvSync==="function")lvSync();
   const sub=(c,k,o)=>db.collection(c).onSnapshot(s=>{(S.stash||S)[k]=s.docs.filter(d=>/^[\w.:@+~-]{1,120}$/.test(d.id)).map(d=>({id:d.id,...d.data()}));
     if(k==="matches"&&typeof applyOppLogos==="function")applyOppLogos();if(k==="matches"&&typeof lvRestore==="function"&&!S.stash)lvRestore();
-    if(S.stash)return;if(k==="teams"||k==="members"||k==="reqs"||k==="matches"){if(k==="matches"&&typeof lvBusy==="function"&&lvBusy())return;render()}},e=>{S.err="Errore database: "+e.code;render()},o);
-  db.doc("profiles/"+S.uid).onSnapshot(s=>{const d=s.exists?s.data():null;if(d&&d.fan&&!S.fan){location.reload();return}S.profile=d&&d.role?d:null;render()});
+    if(S.stash)return;S.loaded.add(k);cacheSave();if(k==="teams"||k==="members"||k==="reqs"||k==="matches"){if(k==="matches"&&typeof lvBusy==="function"&&lvBusy())return;render()}},e=>{S.err="Errore database: "+e.code;render()},o);
+  db.doc("profiles/"+S.uid).onSnapshot(s=>{const d=s.exists?s.data():null;if(d&&d.fan&&!S.fan){location.reload();return}S.profile=d&&d.role?d:null;cacheSave();render()});
   sub("teams","teams");sub("members","members");sub("requests","reqs");sub("matches","matches",{recent:curSeason().slice(0,4)+"-09-01"});
 }
+// ---- avvio rapido: all'apertura si mostra subito l'ultima copia salvata sul telefono (solo le tue squadre e la stagione in corso),
+// poi arrivano i dati freschi dal database e la sostituiscono. La copia si cancella quando esci dall'account.
+const CK=u=>"cache1:"+u;
+function cacheSave(){clearTimeout(cacheSave.t);cacheSave.t=setTimeout(()=>{try{
+  if(!S.uid||S.fan||S.stash||!S.profile||!S.loaded||!["teams","members","reqs","matches"].every(k=>S.loaded.has(k)))return;
+  const mine=new Set(S.members.filter(m=>m.uid===S.uid).map(m=>m.tid)),from=curSeason().slice(0,4)+"-09-01";
+  const j=JSON.stringify({v:1,at:Date.now(),profile:S.profile,teams:S.teams.filter(t=>mine.has(t.id)),members:S.members.filter(m=>mine.has(m.tid)),
+    reqs:S.reqs.filter(r=>mine.has(r.tid)||r.uid===S.uid),matches:S.matches.filter(x=>mine.has(x.tid)&&(!x.date||x.date>=from))});
+  if(j.length<15e5)localStorage.setItem(CK(S.uid),j);else localStorage.removeItem(CK(S.uid))}catch(e){}},1500)}
+function cacheLoad(uid){try{const d=JSON.parse(localStorage.getItem(CK(uid))||"null");
+  if(!d||d.v!==1||!d.profile||!d.profile.role||d.profile.fan||Date.now()-d.at>30*864e5)return false;
+  Object.assign(S,{profile:d.profile,teams:d.teams||[],members:d.members||[],reqs:d.reqs||[],matches:d.matches||[]});return true}catch(e){return false}}
+function cacheClear(){try{Object.keys(localStorage).filter(k=>k.startsWith("cache1:")).forEach(k=>localStorage.removeItem(k))}catch(e){}}
 const set=(p,d)=>S.db.doc(p).set(d).catch(e=>{S.err="Salvataggio non riuscito ("+e.code+"). Serve il livello Contributor.";render()});
 const del=p=>S.db.doc(p).delete();
 
@@ -1147,6 +1160,7 @@ async function saveMatch(id){
 // ===== Supabase: account, database e aggiornamenti in tempo reale =====
 const SB_URL="https://xmgtlgeftxpjacolaqnb.supabase.co",SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhtZ3RsZ2VmdHhwamFjb2xhcW5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2NDk2ODUsImV4cCI6MjEwODIyNTY4NX0.FdwJNu2FriincK6Qqqw1__IKFFJTzkHyLYX6WLap3MU";
 const sb=supabase.createClient(SB_URL,SB_KEY);
+sb.auth.onAuthStateChange(ev=>{if(ev==="SIGNED_OUT")cacheClear()});
 function makeClaude(uid){
   const T=()=>sb.from("docs"),P=p=>{const a=p.split("/");return{c:a[0],id:a[1]}};
   const snap=r=>({id:r.id,exists:true,data:()=>r.data});
@@ -1226,6 +1240,7 @@ async function boot(){
   if(!session){try{if((LINK||localStorage.getItem("fan")==="1")&&typeof fanStart==="function")return fanStart().then(openLink)}catch(e){}return loginView()}
   S.tab="home";S.authEmail=session.user.email||"";
   makeClaude(session.user.id);
+  try{if(cacheLoad(session.user.id)){const db=await claude.use("db");S.db=typeof fluidDb==="function"?fluidDb(db):db;S.uid=session.user.id;render()}}catch(e){}
   try{const r=await sb.from("docs").select("data").eq("collection","profiles").eq("id",session.user.id).maybeSingle(),pf=r&&r.data&&r.data.data;
     if(pf&&pf.fan&&typeof fanStart==="function")return fanStart(pf,session.user.id).then(openLink)}catch(e){}
   await init();
