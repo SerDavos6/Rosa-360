@@ -268,6 +268,7 @@ body:has(.lvsheet:not([hidden])) .a2hs{display:none}
 .fut .ph .ic{width:44%;height:44%}
 .fut .nk{font-weight:800;font-size:14px;letter-spacing:.04em;line-height:1.15;overflow-wrap:anywhere;text-transform:uppercase;border-bottom:1px solid rgba(128,128,128,.4);padding-bottom:4px;margin-top:22px}
 .fut .st{display:grid;grid-template-columns:repeat(3,1fr);font-size:11px;margin-top:8px}.fut .st b{display:block;font:700 16px var(--num)}
+/* carte della stessa riga tutte alte uguali, anche se una ha i badge */.grid>.card{display:flex;flex-direction:column}.grid>.card>.fut{flex:1 1 auto}
 .fut.t-b{border-color:#cd7f32}.fut.t-s{border-color:#c0c7d1}.fut.t-g,.fut.t-x{border-color:#ffd54a}
 .mng{margin-top:6px;text-align:center}
 .mng summary{display:inline-block;list-style:none;cursor:pointer;font-size:12px;font-weight:700;color:var(--mu);padding:8px 16px;border-radius:999px;background:var(--sf);border:1px solid var(--bd)}
@@ -330,7 +331,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=37"></script><script src="match-report.js?v=39"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=38"></script><script src="match-report.js?v=39"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -362,7 +363,7 @@ img.rn-lg{background:#fff}
 .rn-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rn-two .rn-go{font-size:14px;padding:0 8px}
 .rn-cnt{text-align:center;font-size:12px;opacity:.85;margin-top:8px}
 `;document.head.append(st)})();</script><script src="tifoso.js?v=19"></script><script src="push.js?v=8"></script><script src="collega.js?v=4"></script>
-<script src="torneo.js?v=32"></script><script src="matchday.js?v=14"></script>
+<script src="torneo.js?v=32"></script><script src="matchday.js?v=15"></script>
 
 <script>
 const POS={P:"Portiere",D:"Difensore",C:"Centrocampista",A:"Attaccante"};
@@ -1128,7 +1129,14 @@ async function saveMatch(id){
   const data={...collectMatch(id),location:v("el"),time:v("eh"),field:v("ec"),date:v("emd"),opp:v("eop"),tourn:v("etr"),...pf},bb=badgeKeys(data.tid);
   if(data.oppTid&&data.opp!==S.matches.find(m=>m.id===id).opp)delete data.oppTid;
   {[["elb","lb"],["epb","pb"]].forEach(([i,k])=>{const e=$(i);if(e){if(e.value)data[k]=e.value;else delete data[k]}});}   // traguardi dirigenti (diretta e rigori, correggibili a mano)   // avversario cambiato: cade il collegamento alla squadra iscritta
-  try{await S.db.doc("matches/"+id).set(data);S.err="";render();if(!badgeCheer(bb,badgeKeys(data.tid,{...data,id})))toast("Partita salvata",true)}
+  // Salvataggio sicuro con più dirigenti: si riparte dalla copia appena letta dal database e si scrivono sopra solo i campi
+  // cambiati in questa modifica, così non si cancellano presenze, MVP o eventi salvati nel frattempo da un altro telefono.
+  let out=data;
+  try{const base=S.matches.find(m=>m.id===id)||{},same=(p,q)=>JSON.stringify(p)===JSON.stringify(q),
+      r=await sb.from("docs").select("data").eq("collection","matches").eq("id",id).maybeSingle(),srv=r&&!r.error&&r.data&&r.data.data;
+    if(srv&&typeof srv==="object"){out={...srv};Object.keys(data).forEach(k=>{if(!same(data[k],base[k]))out[k]=data[k]});Object.keys(base).forEach(k=>{if(k!=="id"&&!(k in data))delete out[k]})}}
+  catch(e){}   // senza rete si prova comunque il salvataggio di prima (fallirà con il solito avviso)
+  try{await S.db.doc("matches/"+id).set(out);S.err="";render();if(!badgeCheer(bb,badgeKeys(data.tid,{...data,id})))toast("Partita salvata",true)}
   catch(e){toast("Salvataggio non riuscito: verifica la connessione e riprova.")}
 }
 
