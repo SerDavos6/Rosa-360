@@ -268,7 +268,7 @@ body:has(.lvsheet:not([hidden])) .a2hs{display:none}
 .fut .ph .ic{width:44%;height:44%}
 .fut .nk{font-weight:800;font-size:14px;letter-spacing:.04em;line-height:1.15;overflow-wrap:anywhere;text-transform:uppercase;border-bottom:1px solid rgba(128,128,128,.4);padding-bottom:4px;margin-top:22px}
 .fut .st{display:grid;grid-template-columns:repeat(3,1fr);font-size:11px;margin-top:8px}.fut .st b{display:block;font:700 16px var(--num)}
-/* carte della stessa riga tutte alte uguali, anche se una ha i badge */.grid>div{display:flex;flex-direction:column}.grid>div>.card{flex:1 1 auto;display:flex;flex-direction:column}.grid>div>.card>.fut{flex:1 1 auto}
+/* carte tutte alte uguali: chi non ha badge tiene comunque il loro spazio (niente stiramento, così il tasto Gestisci non allunga le carte vicine) */.fut .st:last-child{margin-bottom:30px}
 .fut.t-b{border-color:#cd7f32}.fut.t-s{border-color:#c0c7d1}.fut.t-g,.fut.t-x{border-color:#ffd54a}
 .mng{margin-top:6px;text-align:center}
 .mng summary{display:inline-block;list-style:none;cursor:pointer;font-size:12px;font-weight:700;color:var(--mu);padding:8px 16px;border-radius:999px;background:var(--sf);border:1px solid var(--bd)}
