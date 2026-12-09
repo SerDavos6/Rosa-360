@@ -331,7 +331,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=38"></script><script src="match-report.js?v=39"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=39"></script><script src="match-report.js?v=39"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -558,7 +558,7 @@ function fut(m,ctl){
   ${ph}<div class="nk">${esc(m.nick)}</div><div class="st"><div><b>${s.p}</b>PRES</div><div><b>${s.v}</b>VITT</div><div><b>${s.pct}%</b>VITT.</div></div>${badgeIcons(m)}</div>
   <div class="mu" style="text-align:center;margin-top:4px">${esc(m.name||"")}${ctl?(m.uid?"":" · senza account"):""}</div>${ctl||""}</div>`}
   return `<div class="card" style="padding:0;border:0;background:none"><div class="fut ${tier} ${m.uid?"":"ng"}" onclick="S.pd='${m.id}';render()" style="cursor:pointer">
-  ${player?`<div class="ov">${o}</div>`:""}<div class="ps">${ps}</div>${(()=>{const l=S.teams.find(t=>t.id===m.tid)?.logo;return l?`<img loading="lazy" decoding="async" class="cr" src="${safeSrc(l)}" alt="">`:""})()}${m.role==="giocatore"?`<div class="nm">#${esc(m.num)}</div>`:""}
+  ${player?`<div class="ov">${o}</div>`:""}${player&&typeof unavail==="function"?unavailTag(m):""}<div class="ps">${ps}</div>${(()=>{const l=S.teams.find(t=>t.id===m.tid)?.logo;return l?`<img loading="lazy" decoding="async" class="cr" src="${safeSrc(l)}" alt="">`:""})()}${m.role==="giocatore"?`<div class="nm">#${esc(m.num)}</div>`:""}
   ${ph}<div class="nk">${esc(m.nick)}${m.captain?" ©":""}</div>
   ${player?`<div class="st"><div><b>${t.g}</b>GOL</div><div><b>${t.a}</b>ASS</div><div><b>${t.p}</b>PRES</div></div>${badgeIcons(m)}`:isStaff(m)?badgeIcons(m):""}</div>
   <div class="mu" style="text-align:center;margin-top:4px">${esc(m.name||"")}${ctl?(m.uid?"":" · senza account"):""}</div>${ctl||""}</div>`}
@@ -804,7 +804,8 @@ function editCard(m){if(!m)return"";const g=m.role==="giocatore";
   <label>Soprannome</label><input id="en" value="${esc(m.nick)}"><label>Nome e cognome</label><input id="eq" value="${esc(m.name||"")}">
   ${isDir()?`<label>Descrizione del soprannome</label><textarea id="edesc" rows="4" placeholder="Perché si chiama così? (facoltativa)">${esc(m.desc||"")}</textarea>`:""}
   ${isDir()?`<label>Ruolo nella squadra</label><select id="er" onchange="$('epf').style.display=this.value==='giocatore'?'block':'none'"><option value="giocatore" ${g?"selected":""}>Giocatore</option><option value="dirigente" ${g?"":"selected"}>Dirigente</option></select>`:""}
-  <div id="epf" style="display:${g?"block":"none"}"><div class="row"><div><label>Ruolo in campo</label><select id="epos">${Object.entries(POS).map(([k,n])=>`<option value="${k}" ${m.pos===k?"selected":""}>${n}</option>`).join("")}</select></div><div><label>Numero maglia</label><input id="enum" type="number" min="0" max="99" value="${esc(m.num||"")}"></div></div></div>
+  <div id="epf" style="display:${g?"block":"none"}"><div class="row"><div><label>Ruolo in campo</label><select id="epos">${Object.entries(POS).map(([k,n])=>`<option value="${k}" ${m.pos===k?"selected":""}>${n}</option>`).join("")}</select></div><div><label>Numero maglia</label><input id="enum" type="number" min="0" max="99" value="${esc(m.num||"")}"></div></div>
+  <label for="einj">Infortunato fino al (facoltativo)</label><div class="row"><input id="einj" type="date" value="${esc(m.inj||"")}" style="flex:1"><button type="button" class="s" onclick="$('einj').value=''">Disponibile</button></div><p class="mu" style="margin:4px 0 0;white-space:normal">Fino a quella data compare tra gli indisponibili della prossima partita.</p></div>
   <label for="eig">Instagram (facoltativo)</label><input id="eig" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="60" placeholder="@nomeutente" value="${esc(igUser(m.ig)?"@"+igUser(m.ig):"")}"><p class="mu" style="margin:4px 0 0;white-space:normal">Chi apre la tua carta, anche un tifoso, vedrà il link al profilo.</p>
   <label>Nuova foto (facoltativa)</label><input type="file" accept="image/*" onchange="pickPhoto(this)">
   <div class="err" id="sheet-err"></div><div class="row" style="margin-top:12px"><button class="p" onclick="saveEdit('${m.id}')">Salva</button><button onclick="closeSheet()">Annulla</button></div></div>`}
@@ -818,6 +819,7 @@ async function saveEdit(id){const m=S.members.find(x=>x.id===id),t=S.teams.find(
   if(photoData)d.photo=photoData;
   if($("eig"))d.ig=igUser(v("eig"));
   if(isDir()&&$("edesc"))d.desc=v("edesc");
+  if($("einj"))d.inj=r==="giocatore"&&/^\d{4}-\d{2}-\d{2}$/.test($("einj").value)?$("einj").value:"";
   try{await S.db.doc("members/"+id).update(d)}catch(e){return sheetErr("Salvataggio non riuscito: "+((e&&(e.message||e.code))||"errore"))}
   closeSheet();photoData=null;render()}
 function reqView(t){
@@ -886,6 +888,7 @@ function nextMatch(ms){
   <div class="rn-vs"><div>${logo(T.logo,T.name,true)}<b>${esc(T.name||"Noi")}</b></div><div class="rn-mid"><span class="rn-time">${esc(d.time||dt(x.date).f.slice(0,6))}</span>${d.time?`<span class="rn-place">${(o=>esc(o.d+" "+o.m+" "+String(x.date).slice(0,4)))(dt(x.date))}</span>`:""}</div><div>${logo(x.oppLogo,x.opp)}<b>${esc(x.opp)}</b></div></div>
   ${matchPlace(x)?`<div class="rn-where">${ic("pin")}<span>${esc(matchPlace(x))}</span></div>`:""}
   <div class="rn-conf">${faces?`<span class="rn-faces">${faces}</span>`:""}<span class="rn-cn"><b>${cnt} confermat${cnt===1?"o":"i"}</b></span><button class="rn-cal" onclick="event.stopPropagation();addToCalendar('${x.id}')" aria-label="Aggiungi questa partita al calendario del telefono">${ic("cal")}</button></div>
+  ${typeof unavail==="function"?unavailLine(x,matchRoster(x)):""}
   ${btn}</div>`}
 // Instagram del giocatore o del dirigente: si salva solo il nome utente, il link si apre in una nuova scheda
 function igUser(v){v=String(v||"").trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i,"").replace(/^@/,"").split(/[/?#]/)[0];return /^[A-Za-z0-9._]{1,30}$/.test(v)?v:""}
@@ -1032,11 +1035,12 @@ function matchParts(x,mgr){
   const infoP=`${pav?`<div class="ich"><span class="ipk">${x.played?"Presenti":"Confermati"}:</span>${pav}</div>`:""}
   ${me&&!x.played?`<div class="card"><b>Presenza</b><p class="mu" style="margin:6px 0 12px">${cnt} confermat${cnt===1?"o":"i"} finora. Ci sei anche tu?</p><button class="${isIn?"s":"p"}" style="width:100%" onclick="myPresence('${x.id}','${me.id}',${!isIn})">${isIn?"✓ Ci sono (tocca per togliere)":"Ci sono"}</button></div>`:""}
   <div class="card"><div class="idg">${det("Data","cal",dt(x.date).f)}${det("Ora","clock",md.time)}${det("Campo","field",md.field)}</div>${md.location||matchPlace(x)?`<div class="ipl">${ic("pin")}<b>${esc(md.location||matchPlace(x))}</b><button class="s" onclick="openMaps('${x.id}')">${ic("pin")} Maps</button></div>`:""}</div>
+  ${!x.played&&typeof unavail==="function"?(l=>l?`<div class="card rn-plain">${l}</div>`:"")(unavailLine(x,rs)):""}
   ${marc}${typeof pairedBox==="function"?pairedBox(x):""}${h2hCard(x.tid,x.opp,x.id)}
   ${x.played?"":`<p><button class="s" onclick="addToCalendar('${x.id}')">${ic("plus")} Aggiungi al calendario</button></p>`}`;
   // vista di chi ha i poteri: stessa grafica del giocatore, con i comandi per modificare
   const avm=m=>`<span class="sav">${safeSrc(m.photo)?`<img loading="lazy" decoding="async" src="${safeSrc(m.photo)}" alt="">`:esc(String(m.nick||"?").slice(0,2).toUpperCase())}</span>`;
-  const chip=m=>`<label class="pch"><input type="checkbox" class="pc" value="${m.id}" ${pr.includes(m.id)?"checked":""}>${avm(m)}<span>${esc(m.nick)}</span></label>`;
+  const chip=m=>`<label class="pch"><input type="checkbox" class="pc" value="${m.id}" ${pr.includes(m.id)?"checked":""}>${avm(m)}<span>${esc(m.nick)}${typeof unavail==="function"&&!x.played?unavailTag(m,x):""}</span></label>`;
   const byNick=(a,b)=>String(a.nick||"").localeCompare(String(b.nick||""));
   const pls=ms.filter(m=>m.role==="giocatore").sort(byNick),drs=ms.filter(m=>m.role==="dirigente").sort(byNick);
   const nOn=pls.filter(m=>pr.includes(m.id)).length+guests.filter(g=>pr.includes(g.id)).length;
