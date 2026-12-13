@@ -44,8 +44,6 @@ button.rv-rec{cursor:pointer}
 .rv-motm .rv-mt span{display:block;overflow-wrap:anywhere}
 .rv-motm .rv-mt .eb{white-space:nowrap;letter-spacing:.06em;font-size:10.5px;overflow:hidden;text-overflow:ellipsis}
 .rv-motm .rv-mt span{font-size:12.5px;color:var(--mu)}
-.rv-motm .rv-vt{flex:none;min-width:64px;text-align:center;font:700 30px/1 var(--num);color:var(--ac)}
-.rv-motm .rv-vt small{display:block;font:600 10px var(--ui);color:var(--mu);letter-spacing:.06em;margin-top:4px}
 .rv-star{position:absolute;top:8px;right:8px;z-index:3;background:#ffd54a;color:#111;font:800 10px/1 var(--ui);letter-spacing:.06em;padding:5px 7px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .fut.rv-m{box-shadow:0 0 0 2px #ffd54a,0 0 22px -2px rgba(255,213,74,.55)}
 .rv-warn{display:flex;gap:12px;align-items:flex-start;background:var(--sf);border:1px solid var(--bd);border-left:4px solid #f5b40a;border-radius:16px;padding:12px 14px;margin:0 0 12px}
@@ -186,10 +184,17 @@ function motm(tid){const all=playedAll(tid),mk=all.length+'|'+tid+'|'+S.matches.
   if(l.length<2){mo--;if(mo<0){mo=11;y--}l=all.filter(x=>String(x.date||'').slice(0,7)===ym(y,mo))}
   let v=null;if(l.length>=2){const need=Math.max(2,Math.ceil(l.length/2));
     players(tid).forEach(m=>{const g=l.filter(x=>(x.present||[]).includes(m.id));if(g.length<need)return;let sv=0,gl=0,as=0;g.forEach(x=>{const s=(x.stats||{})[m.id]||{};sv+=vote(s);gl+=+s.g||0;as+=+s.a||0});
-      const r={m,avg:sv/g.length,g:gl,a:as,p:g.length,mon:MESI[mo]};if(!v||r.avg>v.avg+1e-9||(Math.abs(r.avg-v.avg)<1e-9&&r.g>v.g))v=r})}
+      const r={m,avg:sv/g.length,g:gl,a:as,p:g.length,mon:MESI[mo],ym:ym(y,mo),ids:g.map(x=>x.id)};if(!v||r.avg>v.avg+1e-9||(Math.abs(r.avg-v.avg)<1e-9&&r.g>v.g))v=r})}
   motmMemo={k:mk,v};return v}
 function motmHtml(tid){const r=motm(tid);if(!r)return '';
-  return `<button type="button" class="rv-motm" onclick="S.pd='${r.m.id}';render()">${av(r.m)}<span class="rv-mt"><span class="eb">Giocatore del mese</span><b style="font-size:${typeof nameFs==='function'?nameFs(r.m.nick,19,11):19}px">${E(r.m.nick)}</b><span>${[E(r.mon[0].toUpperCase()+r.mon.slice(1)),r.p+' partite',r.g+' gol',r.a+' assist'].map(x=>'<i style="font-style:normal;white-space:nowrap">'+x+'</i>').join(' · ')}</span></span><span class="rv-vt">${r.avg.toFixed(1).replace('.',',')}<small>MEDIA VOTO</small></span></button>`}
+  return `<button type="button" class="rv-motm" onclick="rvMotm()">${av(r.m)}<span class="rv-mt"><span class="eb">Giocatore del mese</span><b style="font-size:${typeof nameFs==='function'?nameFs(r.m.nick,19,11):19}px">${E(r.m.nick)}</b><span>${[E(r.mon[0].toUpperCase()+r.mon.slice(1)),r.p+' partite',r.g+' gol',r.a+' assist'].map(x=>'<i style="font-style:normal;white-space:nowrap">'+x+'</i>').join(' · ')}</span></span>${ic('chev')}</button>`}
+// tocco sulla card: le partite di quel mese con i numeri del giocatore, e da lì la partita o la scheda del giocatore
+window.rvMotm=function(){const r=motm(S.tid);if(!r)return;const m=r.m,l=playedAll(S.tid).filter(x=>String(x.date||'').slice(0,7)===r.ym).sort((a,b)=>a.date<b.date?1:-1);
+  const row=x=>{const s=(x.stats||{})[m.id]||{},inn=(x.present||[]).includes(m.id),k=res(x),bits=inn?[s.g?ic('ball')+s.g:'',s.a?ic('assist')+s.a:'',s.y?ic('card','y')+s.y:'',s.r?ic('card','r')+s.r:''].filter(Boolean).map(b=>`<span>${b}</span>`).join('')||'<span class="mu">in campo</span>':'<span class="mu">non presente</span>';
+    return `<button class="hm-row" onclick="closeSheet();${openM(x.id)}"><span class="hm-d"><b>${E(dt(x.date).d)}</b>${E(dt(x.date).m)}</span>${oppAv(S.tid,x.opp)}<span class="hm-t"><b>${E(x.opp||'')}</b><span class="lrb">${bits}</span></span><span class="hm-s ${k}">${E(x.gf)}–${E(x.ga)}</span></button>`};
+  sheet(`<div class="rv-ohd">${av(m,'rv-lg')}<div class="rv-mt"><span class="eb">Giocatore di ${E(r.mon)}</span><h2>${E(m.nick)}</h2><span class="mu">${r.p} partite · ${r.g} gol · ${r.a} assist</span></div><button onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
+  <h2 style="margin-top:6px">Le partite di ${E(r.mon)}</h2><div class="card" style="padding:0 4px">${l.map(row).join('')}</div>
+  <button class="p" style="width:100%" onclick="closeSheet();S.pd='${m.id}';render()">${ic('user')} Apri la scheda di ${E(m.nick)}</button>`)};
 
 // ---------- Avviso "mancano giocatori" ----------
 function warnHtml(tid){const x=S.matches.filter(m=>m.tid===tid&&!m.played&&m.date>=today()).sort((a,b)=>a.date<b.date?-1:1)[0];if(!x)return '';
