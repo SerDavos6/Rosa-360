@@ -49,7 +49,9 @@ W0.clsView=function(t,embed){
   const played=S.matches.filter(x=>x.tid===t.id&&x.played&&inSeason(x));
     const tabs=[['sq','Squadra'],['ov','Overall'],['g','Gol'],['a','Assist'],['p','Presenze']];
   const cs=tabs.some(x=>x[0]===S.cs)?S.cs:'sq';
-  const val=m=>{const s=stats(m);return cs==='ov'?ovr(m):cs==='g'?s.g:cs==='a'?s.a:s.p};
+  const hasFr=played.some(x=>!x.tourn),F=hasFr?cscF():null,val=m=>{const s=stats(m,F);return cs==='ov'?ovr(m,F):cs==='g'?s.g:cs==='a'?s.a:s.p};
+  // quali partite contare: le amichevoli restano fuori dalle classifiche ufficiali ma si possono vedere a parte
+  const csc=S.csc==='a'||S.csc==='t'?S.csc:'u',scope=cs!=='sq'&&hasFr?`<div class="cl-seg csc" role="radiogroup" aria-label="Partite da contare">${[['u','Ufficiali'],['a','Amichevoli'],['t','Tutte']].map(([k,n])=>`<button role="radio" aria-checked="${csc===k}" class="${csc===k?'on':''}" onclick="S.csc='${k}';render()">${n}</button>`).join('')}</div>`:'';
   const seg=`<div class="cl-seg" role="tablist">${tabs.map(([k,n])=>`<button role="tab" aria-selected="${cs===k}" class="${cs===k?'on':''}" onclick="S.cs='${k}';render()">${n}</button>`).join('')}</div>`;
   const hd=embed?'':`<div class="pg-hd"><div><span class="pg-k">${esc(seasonTxt())} · ${played.length} partit${played.length===1?'a':'e'}</span><h1>Classifiche</h1></div></div>`;
   let body;
@@ -60,7 +62,7 @@ W0.clsView=function(t,embed){
       const st=i=>`<button class="cl-p cl-p${i+1}" onclick="S.pd='${top[i].m.id}';render()">${avOf(top[i].m,'cl-av')}<b class="cl-pn">${esc(top[i].m.nick)}</b><div class="cl-st"><b>${top[i].v}</b><span>${i+1}°</span></div></button>`;
       body=`${pod?`<div class="cl-pod">${[1,0,2].filter(i=>top[i]).map(st).join('')}</div>`:''}
       ${rest.length?`<div class="card cl-list${pod?'':' solo'}">${rest.map((a,i)=>`<button class="cl-r" onclick="S.pd='${a.m.id}';render()"><span class="cl-k">${i+off}</span>${avOf(a.m,'cl-av sm')}<span class="cl-n"><b>${esc(a.m.nick)}</b><i><i style="width:${Math.max(4,Math.round(a.v/mx*100))}%"></i></i></span><b class="cl-v">${a.v}</b></button>`).join('')}</div>`:''}`}}
-  return `${hd}${seg}${body}<p style="margin-top:14px"><button class="p" onclick="shareClass()">${ic('share')} Condividi classifica</button></p>`};
+  return `${hd}${seg}${scope}${body}<p style="margin-top:14px"><button class="p" onclick="shareClass()">${ic('share')} Condividi classifica</button></p>`};
 
 // ---------- stile ----------
 const st=document.createElement('style');st.id='rendering';st.textContent=`

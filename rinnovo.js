@@ -124,7 +124,7 @@ const seasonTxt=()=>{try{return activeSeason()==='all'?'tutte le stagioni':seaso
 const mgrNow=()=>typeof canManage==='function'&&canManage()&&!!S.edit&&!S.fan;
 
 // ---------- Record e curiosità ----------
-function records(tid){const l=playedSeason(tid);if(l.length<2)return null;
+function records(tid){const l=playedSeason(tid).filter(offMatch);if(l.length<2)return null;
   const streak=ok=>{let best=0,cur=0,end=null,bestEnd=null;l.forEach(x=>{if(ok(x)){cur++;if(cur>best){best=cur;bestEnd=x}}else cur=0});return{n:best,x:bestEnd}};
   const win=streak(x=>res(x)==='v'),unb=streak(x=>res(x)!=='p');
   const last=res(l[l.length-1]);let curN=0;for(let i=l.length-1;i>=0&&res(l[i])===last;i--)curN++;
@@ -158,7 +158,7 @@ function recordsHtml(t){const r=records(t.id);if(!r)return '';
 // ---------- Traguardi in arrivo (in carriera, tutte le stagioni) ----------
 const STEPS={g:[10,25,50,75,100,150,200,250,300,400,500],a:[10,25,50,75,100,150,200,300],p:[10,25,50,75,100,150,200,250,300,400,500]};
 const STEP_LBL={g:['gol','gol'],a:['assist','assist'],p:['presenza','presenze']};
-function career(m){const c={g:0,a:0,p:0};S.matches.forEach(x=>{if(x.tid!==m.tid||!x.played)return;const s=(x.stats||{})[m.id];if((x.present||[]).includes(m.id))c.p++;if(s){c.g+=+s.g||0;c.a+=+s.a||0}});return c}
+function career(m){const c={g:0,a:0,p:0};S.matches.forEach(x=>{if(x.tid!==m.tid||!x.played||!offMatch(x))return;const s=(x.stats||{})[m.id];if((x.present||[]).includes(m.id))c.p++;if(s){c.g+=+s.g||0;c.a+=+s.a||0}});return c}
 function milestones(tid,only){const out=[];(only?[only]:players(tid)).forEach(m=>{const c=career(m);['g','a','p'].forEach(k=>{const nx=STEPS[k].find(v=>v>c[k]);if(!nx)return;const gap=nx-c[k],prev=[0,...STEPS[k]].filter(v=>v<=c[k]).pop();
     if(only||gap<=(k==='p'?3:2))out.push({m,k,nx,gap,have:c[k],pct:Math.round((c[k]-prev)/(nx-prev)*100)})})});
   return out.sort((a,b)=>a.gap-b.gap||b.nx-a.nx)}
@@ -187,23 +187,33 @@ window.rvOppBtn=function(name){return `<button class="s" style="width:100%;margi
 
 // ---------- Giocatore del mese ----------
 let motmMemo={k:'',v:null};
-function motm(tid){const all=playedAll(tid),mk=all.length+'|'+tid+'|'+S.matches.length+'|'+(all.length?all[all.length-1].id+(all[all.length-1].gf||0)+(all[all.length-1].ga||0):'');if(motmMemo.k===mk)return motmMemo.v;
-  const n=new Date();let y=n.getFullYear(),mo=n.getMonth();const ym=(y,m)=>y+'-'+String(m+1).padStart(2,'0');
-  let l=all.filter(x=>String(x.date||'').slice(0,7)===ym(y,mo));
-  if(l.length<2){mo--;if(mo<0){mo=11;y--}l=all.filter(x=>String(x.date||'').slice(0,7)===ym(y,mo))}
-  let v=null;if(l.length>=2){const need=Math.max(2,Math.ceil(l.length/2));
+const motmYm=(y,m)=>y+'-'+String(m+1).padStart(2,'0');
+// vincitore di un mese (ym = 'AAAA-MM'): servono almeno 2 partite ufficiali giocate nel mese e metà delle presenze
+function motmFor(tid,ym,all){all=all||playedAll(tid).filter(offMatch);const l=all.filter(x=>String(x.date||'').slice(0,7)===ym);
+  let v=null;if(l.length>=2){const need=Math.max(2,Math.ceil(l.length/2)),mo=+ym.slice(5,7)-1;
     players(tid).forEach(m=>{const g=l.filter(x=>(x.present||[]).includes(m.id));if(g.length<need)return;let sv=0,gl=0,as=0;g.forEach(x=>{const s=(x.stats||{})[m.id]||{};sv+=vote(s);gl+=+s.g||0;as+=+s.a||0});
-      const r={m,avg:sv/g.length,g:gl,a:as,p:g.length,mon:MESI[mo],ym:ym(y,mo),ids:g.map(x=>x.id)};if(!v||r.avg>v.avg+1e-9||(Math.abs(r.avg-v.avg)<1e-9&&r.g>v.g))v=r})}
+      const r={m,avg:sv/g.length,g:gl,a:as,p:g.length,mon:MESI[mo],y:+ym.slice(0,4),ym,ids:g.map(x=>x.id)};if(!v||r.avg>v.avg+1e-9||(Math.abs(r.avg-v.avg)<1e-9&&r.g>v.g))v=r})}
+  return v}
+function motm(tid){const all=playedAll(tid).filter(offMatch),mk=all.length+'|'+tid+'|'+S.matches.length+'|'+(all.length?all[all.length-1].id+(all[all.length-1].gf||0)+(all[all.length-1].ga||0):'');if(motmMemo.k===mk)return motmMemo.v;
+  const n=new Date();let y=n.getFullYear(),mo=n.getMonth();
+  let v=motmFor(tid,motmYm(y,mo),all);
+  if(!v&&all.filter(x=>String(x.date||'').slice(0,7)===motmYm(y,mo)).length<2){mo--;if(mo<0){mo=11;y--}v=motmFor(tid,motmYm(y,mo),all)}
   motmMemo={k:mk,v};return v}
+// tutti i giocatori del mese, dal più recente (fino al mese corrente)
+function motmHistory(tid){const all=playedAll(tid).filter(offMatch),now=motmYm(new Date().getFullYear(),new Date().getMonth());
+  return [...new Set(all.map(x=>String(x.date||'').slice(0,7)).filter(k=>/^\d{4}-\d{2}$/.test(k)&&k<=now))].sort().reverse().map(k=>motmFor(tid,k,all)).filter(Boolean)}
 function motmHtml(tid){const r=motm(tid);if(!r)return '';
   return `<button type="button" class="rv-motm" onclick="rvMotm()">${av(r.m)}<span class="rv-mt"><span class="eb">Giocatore del mese</span><b style="font-size:${typeof nameFs==='function'?nameFs(r.m.nick,19,11):19}px">${E(r.m.nick)}</b><span>${[E(r.mon[0].toUpperCase()+r.mon.slice(1)),r.p+' partite',r.g+' gol',r.a+' assist'].map(x=>'<i style="font-style:normal;white-space:nowrap">'+x+'</i>').join(' · ')}</span></span>${ic('chev')}</button>`}
-// tocco sulla card: le partite di quel mese con i numeri del giocatore, e da lì la partita o la scheda del giocatore
-window.rvMotm=function(){const r=motm(S.tid);if(!r)return;S.rvRe=['rvMotm'];const m=r.m,l=playedAll(S.tid).filter(x=>String(x.date||'').slice(0,7)===r.ym).sort((a,b)=>a.date<b.date?1:-1);
+// tocco sulla card: le partite di quel mese con i numeri del giocatore, e sotto i giocatori dei mesi passati (si aprono allo stesso modo)
+window.rvMotm=function(ym){const r=ym?motmFor(S.tid,ym):motm(S.tid);if(!r)return;S.rvRe=['rvMotm',ym||''];const m=r.m,l=playedAll(S.tid).filter(offMatch).filter(x=>String(x.date||'').slice(0,7)===r.ym).sort((a,b)=>a.date<b.date?1:-1);
   const row=x=>{const s=(x.stats||{})[m.id]||{},inn=(x.present||[]).includes(m.id),k=res(x),bits=inn?[s.g?ic('ball')+s.g:'',s.a?ic('assist')+s.a:'',s.y?ic('card','y')+s.y:'',s.r?ic('card','r')+s.r:''].filter(Boolean).map(b=>`<span>${b}</span>`).join('')||'<span class="mu">in campo</span>':'<span class="mu">non presente</span>';
     return `<button class="hm-row" onclick="${openM(x.id)}"><span class="hm-d"><b>${E(dt(x.date).d)}</b>${E(dt(x.date).m)}</span>${oppAv(S.tid,x.opp)}<span class="hm-t"><b>${E(x.opp||'')}</b><span class="lrb">${bits}</span></span><span class="hm-s ${k}">${E(x.gf)}–${E(x.ga)}</span></button>`};
-  sheet(`<div class="rv-ohd">${av(m,'rv-lg')}<div class="rv-mt"><span class="eb">Giocatore di ${E(r.mon)}</span><h2>${E(m.nick)}</h2><span class="mu">${r.p} partite · ${r.g} gol · ${r.a} assist</span></div><button onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
+  const cap=s=>s[0].toUpperCase()+s.slice(1),hist=motmHistory(S.tid).filter(h=>h.ym!==r.ym),
+    hrow=h=>`<button class="hm-row" onclick="rvMotm('${h.ym}')"><span class="hm-d"><b>${E(cap(h.mon).slice(0,3))}</b>${E(String(h.y))}</span>${av(h.m)}<span class="hm-t"><b>${E(h.m.nick)}</b><span class="mu">${h.p} partite · ${h.g} gol · ${h.a} assist</span></span>${ic('chev')}</button>`;
+  sheet(`<div class="rv-ohd">${av(m,'rv-lg')}<div class="rv-mt"><span class="eb">Giocatore di ${E(r.mon)} ${E(String(r.y))}</span><h2>${E(m.nick)}</h2><span class="mu">${r.p} partite · ${r.g} gol · ${r.a} assist</span></div><button onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
   <h2 style="margin-top:6px">Le partite di ${E(r.mon)}</h2><div class="card" style="padding:0 4px">${l.map(row).join('')}</div>
-  <button class="p" style="width:100%" onclick="closeSheet();S.pd='${m.id}';render()">${ic('user')} Apri la scheda di ${E(m.nick)}</button>`)};
+  <button class="p" style="width:100%" onclick="closeSheet();S.pd='${m.id}';render()">${ic('user')} Apri la scheda di ${E(m.nick)}</button>
+  ${hist.length?`<h2 style="margin-top:18px">Giocatori del mese</h2><div class="card" style="padding:0 4px">${hist.map(hrow).join('')}</div>`:''}`)};
 
 // ---------- Avviso "mancano giocatori" ----------
 function warnHtml(tid){const x=S.matches.filter(m=>m.tid===tid&&!m.played&&m.date>=today()).sort((a,b)=>a.date<b.date?-1:1)[0];if(!x)return '';
@@ -234,7 +244,7 @@ window.rvMvpSave=async function(id,pid){const x=S.matches.find(m=>m.id===id);if(
 window.rvCmp=function(id){const m=S.members.find(x=>x.id===id);if(!m)return;const l=players(m.tid).filter(x=>x.id!==id).sort((a,b)=>ovr(b)-ovr(a));
   sheet(`<h2 style="margin-top:0">Confronta ${E(m.nick)} con…</h2><div class="rv-pick">${l.map(x=>`<button onclick="rvCmpShow('${id}','${x.id}')">${av(x)}<span>${E(x.nick)}</span></button>`).join('')}</div><div class="row" style="margin-top:12px"><button onclick="closeSheet()">Chiudi</button></div>`)};
 window.rvCmpShow=function(ia,ib){const A=S.members.find(x=>x.id===ia),B=S.members.find(x=>x.id===ib);if(!A||!B)return;
-  const sA=stats(A),sB=stats(B),ms=playedSeason(A.tid),avg=m=>{const g=ms.filter(x=>(x.present||[]).includes(m.id));return g.length?g.reduce((t,x)=>t+vote((x.stats||{})[m.id]),0)/g.length:0},
+  const sA=stats(A),sB=stats(B),ms=playedSeason(A.tid).filter(offMatch),avg=m=>{const g=ms.filter(x=>(x.present||[]).includes(m.id));return g.length?g.reduce((t,x)=>t+vote((x.stats||{})[m.id]),0)/g.length:0},
     mv=m=>ms.filter(x=>{const b=typeof mvp==='function'?mvp(x):null;return b&&b.m&&b.m.id===m.id}).length,both=ms.filter(x=>(x.present||[]).includes(A.id)&&(x.present||[]).includes(B.id)),br=teamRec(both);
   const rows=[['Overall',ovr(A),ovr(B)],['Presenze',sA.p,sB.p],['Gol',sA.g,sB.g],['Assist',sA.a,sB.a],['Gol a partita',sA.p?sA.g/sA.p:0,sB.p?sB.g/sB.p:0,2],['Media voto',avg(A),avg(B),1],['Migliore in campo',mv(A),mv(B)],['Cartellini',(sA.y||0)+(sA.r||0),(sB.y||0)+(sB.r||0),0,true]];
   const f=(v,d)=>d?v.toFixed(d).replace('.',','):v;
@@ -270,7 +280,7 @@ window.rvRecap=function(){const t=S.teams.find(x=>x.id===S.tid);if(!t)return;
 // ---------- Nuovi badge dei giocatori: compaiono solo quando sono stati ottenuti ----------
 try{Object.assign(IC,{rvflame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4.1 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',rveye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',rvzap:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',rvthumb:'<path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/>',rvlock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',rvflag:'<path d="M4 22V3"/><path d="M4 4h14l-3 4.5L18 13H4"/>',rvcrown:'<path d="m2 7 5 5 5-8 5 8 5-5-2 12H4z"/><path d="M4 22h16"/>',rvtherm:'<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>'})}catch(e){}
 try{Object.assign(BADGES,{rvsr:['Bomber di serie','rvflame','BOMBER DI SERIE'],rvrg:['Regista','rveye','REGISTA'],rvga:['Doppia firma','rvzap','DOPPIA FIRMA'],rvsp:['Sempre presente','cal','SEMPRE PRESENTE'],rvfp:['Fair play','rvthumb','FAIR PLAY'],rvsa:['Saracinesca','rvlock','SARACINESCA'],rvb50:['Bandiera','rvflag','50 PRES.'],rvb100:['Bandiera','rvflag','100 PRES.'],rvl25:['Leggenda','rvcrown','25 GOL'],rvl50:['Leggenda','rvcrown','50 GOL'],rvy5:['Cartellino facile','card','5 GIALLI'],rvy10:['Collezionista di gialli','card','10 GIALLI'],rvred:['Testa calda','rvtherm','TESTA CALDA']})}catch(e){}
-function rvBadgeCalc(m,over){const all=S.matches.filter(x=>x.tid===m.tid).map(x=>over&&x.id===over.id?over:x).filter(x=>x.played).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+function rvBadgeCalc(m,over){const all=S.matches.filter(x=>x.tid===m.tid).map(x=>over&&x.id===over.id?over:x).filter(x=>x.played&&offMatch(x)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const mine=all.filter(x=>(x.present||[]).includes(m.id)),st=x=>(x.stats||{})[m.id]||{};
   let run=0,sr=0,clean=0,fp=0,rg=0,ga=0,sa=0,g=0,y=0,r=0;
   mine.forEach(x=>{const s=st(x),n=+s.g||0,a=+s.a||0;g+=n;run=n>0?run+1:0;sr=Math.max(sr,run);if(a>=3)rg++;if(n>0&&a>0)ga++;
@@ -284,7 +294,7 @@ function rvBadgeNote(k,c){return {rvsr:c.sr>3?'Record: '+c.sr+' partite di fila 
 
 // Capocannoniere e Assistman sono titoli di stagione: nella stagione scelta vale chi è in testa,
 // e chi li ha vinti in stagioni passate li tiene, con l'elenco delle stagioni (in "tutte le stagioni" si vedono tutti i titoli).
-function rvTitles(tid){const by={};S.matches.forEach(x=>{if(x.tid!==tid||!x.played||!x.date)return;const se=seasonOf(x.date);const b=by[se]=by[se]||{g:{},a:{}};
+function rvTitles(tid){const by={};S.matches.forEach(x=>{if(x.tid!==tid||!x.played||!x.date||!offMatch(x))return;const se=seasonOf(x.date);const b=by[se]=by[se]||{g:{},a:{}};
   Object.entries(x.stats||{}).forEach(([id,s])=>{b.g[id]=(b.g[id]||0)+(+s.g||0);b.a[id]=(b.a[id]||0)+(+s.a||0)})});
   const ids=new Set(players(tid).map(m=>m.id)),out={};
   Object.entries(by).forEach(([se,b])=>['g','a'].forEach(k=>{const l=Object.entries(b[k]).filter(([id,v])=>ids.has(id)&&v>0),top=Math.max(0,...l.map(e=>e[1]));
