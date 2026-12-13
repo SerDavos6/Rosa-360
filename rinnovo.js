@@ -262,6 +262,20 @@ window.rvRecap=function(){const t=S.teams.find(x=>x.id===S.tid);if(!t)return;
       L.forEach((e,i)=>{const y=560+i*290;ctx.fillStyle='rgba(255,255,255,.07)';reportRoundRect(ctx,90,y,900,250,32);ctx.fill();big(String(e[0]),y+150,120,P.accent);ctx.fillStyle=P.text;ctx.font='600 30px Oswald, sans-serif';ctx.fillText(reportFit(ctx,e[1],840),W/2,y+210)})}
     formationFooter(ctx,P.accent,1838,'Forza ragazzi')},[['num','In numeri'],['top','I migliori'],['rec','Record']],'rvRecapLay')};
 
+
+// ---------- Nuovi badge dei giocatori: compaiono solo quando sono stati ottenuti ----------
+try{Object.assign(BADGES,{rvsr:['Bomber di serie','ball','BOMBER DI SERIE'],rvrg:['Regista','assist','REGISTA'],rvga:['Gol e assist','star','GOL+ASSIST'],rvsp:['Sempre presente','check','SEMPRE PRESENTE'],rvfp:['Fair play','shield','FAIR PLAY'],rvsa:['Saracinesca','glove','SARACINESCA'],rvb50:['Bandiera','heart','50 PRES.'],rvb100:['Bandiera','heart','100 PRES.'],rvl25:['Leggenda','trophy','25 GOL'],rvl50:['Leggenda','trophy','50 GOL']})}catch(e){}
+function rvBadgeCalc(m,over){const all=S.matches.filter(x=>x.tid===m.tid).map(x=>over&&x.id===over.id?over:x).filter(x=>x.played).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const mine=all.filter(x=>(x.present||[]).includes(m.id)),st=x=>(x.stats||{})[m.id]||{};
+  let run=0,sr=0,clean=0,fp=0,rg=0,ga=0,sa=0,g=0;
+  mine.forEach(x=>{const s=st(x),n=+s.g||0,a=+s.a||0;g+=n;run=n>0?run+1:0;sr=Math.max(sr,run);if(a>=3)rg++;if(n>0&&a>0)ga++;
+    clean=(+s.y||0)+(+s.r||0)>0?0:clean+1;fp=Math.max(fp,clean);if(m.pos==='P'&&(+x.ga||0)===0)sa++});
+  let se;try{se=activeSeason()==='all'?curSeason():activeSeason()}catch(e){se=null}
+  const sl=se?all.filter(x=>seasonOf(x.date||'2000-01-01')===se):[],sp=sl.length>=5&&sl.every(x=>(x.present||[]).includes(m.id));
+  return {sr,rg,ga,sp,se,spn:sl.length,fp,sa,p:mine.length,g}}
+function rvBadgeKeys(c){return [c.sr>=3&&'rvsr',c.rg>0&&'rvrg',c.ga>0&&'rvga',c.sp&&'rvsp',c.fp>=10&&'rvfp',c.sa>=3&&'rvsa',c.p>=100?'rvb100':c.p>=50&&'rvb50',c.g>=50?'rvl50':c.g>=25&&'rvl25'].filter(Boolean)}
+function rvBadgeNote(k,c){return {rvsr:'In gol per '+c.sr+' partite di fila',rvrg:c.rg>1?'3 assist in una partita, '+c.rg+' volte':'3 assist in una partita',rvga:c.ga>1?'Gol e assist nella stessa partita, '+c.ga+' volte':'Gol e assist nella stessa partita',
+  rvsp:'Tutte le '+c.spn+' partite della stagione '+c.se,rvfp:c.fp+' presenze di fila senza cartellini',rvsa:c.sa+' partite senza subire gol',rvb50:c.p+' presenze',rvb100:c.p+' presenze',rvl25:c.g+' gol in carriera',rvl50:c.g+' gol in carriera'}[k]}
 // ---------- aggancio alle funzioni esistenti ----------
 const wrap=(n,f)=>{const o=window[n];if(typeof o!=='function')return;window[n]=function(){return f(o,arguments)}};
 // Home: sotto la prossima partita, avviso conferme e giocatore del mese
@@ -279,6 +293,9 @@ wrap('matchBack',(o,a)=>{const r=S.ret;if(!(r&&r.rv&&r.mid===S.mid))return o.app
 // Partita giocata, dirigente in modifica: MVP sempre cambiabile
 wrap('matchParts',(o,a)=>{const p=o.apply(this,a);try{const x=a[0];if(p&&x&&x.played&&a[1]&&mgrNow()){const b=typeof mvp==='function'?mvp(x):null;
   p.body=`<div class="card rv-mvp">${ic('trophy')}<div class="rv-mt"><span class="eb">Migliore in campo</span><b>${b&&b.m?E(b.m.nick):'Nessuno'}</b>${x.mvp?'':'<span class="mu">scelto in automatico</span>'}</div><button class="s" onclick="rvMvp('${x.id}')">Cambia</button></div>`+p.body}}catch(e){}return p});
+// Badge nuovi: nell'elenco dei traguardi (solo quelli ottenuti), sulla carta e nei festeggiamenti dopo il salvataggio
+wrap('badgeList',(o,a)=>{const m=a[0],l=o.apply(this,a);if(!m||m.role!=='giocatore')return l;try{const c=rvBadgeCalc(m);return l.concat(rvBadgeKeys(c).map(k=>({k,on:true,note:rvBadgeNote(k,c),label:BADGES[k][0],icon:BADGES[k][1],short:BADGES[k][2]})))}catch(e){return l}});
+wrap('badgeKeys',(o,a)=>{const r=o.apply(this,a);try{players(a[0]).forEach(m=>{r[m.id]=(r[m.id]||[]).concat(rvBadgeKeys(rvBadgeCalc(m,a[1])))})}catch(e){}return r});
 // Carte: stella sul giocatore del mese
 wrap('fut',(o,a)=>{const m=a[0],h=o.apply(this,a);try{const r=m&&m.role==='giocatore'&&motm(m.tid);if(r&&r.m.id===m.id)return h.replace('<div class="fut ','<div class="fut rv-m ').replace(/(<div class="fut rv-m [^"]*"[^>]*>)/,`$1<span class="rv-star">★ ${E(r.mon.slice(0,3).toUpperCase())}</span>`)}catch(e){}return h});
 try{render()}catch(e){}
