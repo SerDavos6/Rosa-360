@@ -264,7 +264,8 @@ window.rvRecap=function(){const t=S.teams.find(x=>x.id===S.tid);if(!t)return;
 
 
 // ---------- Nuovi badge dei giocatori: compaiono solo quando sono stati ottenuti ----------
-try{Object.assign(BADGES,{rvsr:['Bomber di serie','ball','BOMBER DI SERIE'],rvrg:['Regista','assist','REGISTA'],rvga:['Gol e assist','star','GOL+ASSIST'],rvsp:['Sempre presente','check','SEMPRE PRESENTE'],rvfp:['Fair play','shield','FAIR PLAY'],rvsa:['Saracinesca','glove','SARACINESCA'],rvb50:['Bandiera','heart','50 PRES.'],rvb100:['Bandiera','heart','100 PRES.'],rvl25:['Leggenda','trophy','25 GOL'],rvl50:['Leggenda','trophy','50 GOL']})}catch(e){}
+try{Object.assign(IC,{rvflame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4.1 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',rveye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',rvzap:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',rvthumb:'<path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/>',rvlock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',rvflag:'<path d="M4 22V3"/><path d="M4 4h14l-3 4.5L18 13H4"/>',rvcrown:'<path d="m2 7 5 5 5-8 5 8 5-5-2 12H4z"/><path d="M4 22h16"/>'})}catch(e){}
+try{Object.assign(BADGES,{rvsr:['Bomber di serie','rvflame','BOMBER DI SERIE'],rvrg:['Regista','rveye','REGISTA'],rvga:['Doppia firma','rvzap','DOPPIA FIRMA'],rvsp:['Sempre presente','cal','SEMPRE PRESENTE'],rvfp:['Fair play','rvthumb','FAIR PLAY'],rvsa:['Saracinesca','rvlock','SARACINESCA'],rvb50:['Bandiera','rvflag','50 PRES.'],rvb100:['Bandiera','rvflag','100 PRES.'],rvl25:['Leggenda','rvcrown','25 GOL'],rvl50:['Leggenda','rvcrown','50 GOL']})}catch(e){}
 function rvBadgeCalc(m,over){const all=S.matches.filter(x=>x.tid===m.tid).map(x=>over&&x.id===over.id?over:x).filter(x=>x.played).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const mine=all.filter(x=>(x.present||[]).includes(m.id)),st=x=>(x.stats||{})[m.id]||{};
   let run=0,sr=0,clean=0,fp=0,rg=0,ga=0,sa=0,g=0;
@@ -274,8 +275,8 @@ function rvBadgeCalc(m,over){const all=S.matches.filter(x=>x.tid===m.tid).map(x=
   const sl=se?all.filter(x=>seasonOf(x.date||'2000-01-01')===se):[],sp=sl.length>=5&&sl.every(x=>(x.present||[]).includes(m.id));
   return {sr,rg,ga,sp,se,spn:sl.length,fp,sa,p:mine.length,g}}
 function rvBadgeKeys(c){return [c.sr>=3&&'rvsr',c.rg>0&&'rvrg',c.ga>0&&'rvga',c.sp&&'rvsp',c.fp>=10&&'rvfp',c.sa>=3&&'rvsa',c.p>=100?'rvb100':c.p>=50&&'rvb50',c.g>=50?'rvl50':c.g>=25&&'rvl25'].filter(Boolean)}
-function rvBadgeNote(k,c){return {rvsr:'In gol per '+c.sr+' partite di fila',rvrg:c.rg>1?'3 assist in una partita, '+c.rg+' volte':'3 assist in una partita',rvga:c.ga>1?'Gol e assist nella stessa partita, '+c.ga+' volte':'Gol e assist nella stessa partita',
-  rvsp:'Tutte le '+c.spn+' partite della stagione '+c.se,rvfp:c.fp+' presenze di fila senza cartellini',rvsa:c.sa+' partite senza subire gol',rvb50:c.p+' presenze',rvb100:c.p+' presenze',rvl25:c.g+' gol in carriera',rvl50:c.g+' gol in carriera'}[k]}
+function rvBadgeNote(k,c){return {rvsr:c.sr>3?'Record: '+c.sr+' partite di fila in gol':'In gol 3 partite di fila',rvrg:'3 assist in una partita'+(c.rg>1?' · ×'+c.rg:''),rvga:'Gol + assist in una partita'+(c.ga>1?' · ×'+c.ga:''),
+  rvsp:'Tutte le partite '+c.se,rvfp:c.fp+' partite di fila senza cartellini',rvsa:c.sa+' porte inviolate',rvb50:c.p+' presenze',rvb100:c.p+' presenze',rvl25:c.g+' gol',rvl50:c.g+' gol'}[k]}
 // ---------- aggancio alle funzioni esistenti ----------
 const wrap=(n,f)=>{const o=window[n];if(typeof o!=='function')return;window[n]=function(){return f(o,arguments)}};
 // Home: sotto la prossima partita, avviso conferme e giocatore del mese
