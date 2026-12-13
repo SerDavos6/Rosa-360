@@ -299,7 +299,7 @@ wrap('squadBlock',(o,a)=>{const t=a[0],h=o.apply(this,a);if(S.tab!=='cls')return
 // Partita: dai precedenti alla scheda completa dell'avversario
 wrap('h2hCard',(o,a)=>{const h=o.apply(this,a);if(!h||a[3])return h;try{const tid=a[0],k=key(a[1]);if(playedAll(tid).some(x=>key(x.opp)===k&&x.id!==a[2]))return h+rvOppBtn(a[1])}catch(e){}return h});
 // Scheda giocatore: confronto con un compagno
-wrap('badgePanel',(o,a)=>{const m=a[0],h=o.apply(this,a);if(!m||m.role!=='giocatore'||players(m.tid).length<2)return h;return h+`<div class="row" style="margin:12px 0 0"><button class="s" onclick="rvCmp('${m.id}')">${ic('users')} Testa a testa con un compagno</button></div>`});
+wrap('badgePanel',(o,a)=>{const m=a[0],h0=o.apply(this,a),h=/class="bgl"><\/div>/.test(h0)?'':h0;if(!m||m.role!=='giocatore'||players(m.tid).length<2)return h;return h+`<div class="row" style="margin:12px 0 0"><button class="s" onclick="rvCmp('${m.id}')">${ic('users')} Testa a testa con un compagno</button></div>`});
 // Indietro da una partita aperta con rvGo
 wrap('matchBack',(o,a)=>{const r=S.ret;if(!(r&&r.rv&&r.mid===S.mid))return o.apply(this,a);
   S.ret=null;S.mid=null;S.mt=null;S.tab=r.tab;S.pd=r.pd;render();
@@ -316,6 +316,8 @@ wrap('badgeList',(o,a)=>{const m=a[0],l=o.apply(this,a);if(!m||m.role!=='giocato
 // Badge nuovi: nell'elenco dei traguardi (solo quelli ottenuti), sulla carta e nei festeggiamenti dopo il salvataggio
 wrap('badgeList',(o,a)=>{const m=a[0],l=o.apply(this,a);if(!m||m.role!=='giocatore')return l;try{const c=rvBadgeCalc(m);return l.concat(rvBadgeKeys(c).map(k=>({k,on:true,note:rvBadgeNote(k,c),label:BADGES[k][0],icon:BADGES[k][1],short:BADGES[k][2]})))}catch(e){return l}});
 wrap('badgeKeys',(o,a)=>{const r=o.apply(this,a);try{players(a[0]).forEach(m=>{r[m.id]=(r[m.id]||[]).concat(rvBadgeKeys(rvBadgeCalc(m,a[1])))})}catch(e){}return r});
+// Traguardi: si vedono solo quelli già sbloccati
+wrap('badgeList',(o,a)=>o.apply(this,a).filter(b=>b.on));
 // Carte: stella sul giocatore del mese
 wrap('fut',(o,a)=>{const m=a[0],h=o.apply(this,a);try{const r=m&&m.role==='giocatore'&&motm(m.tid);if(r&&r.m.id===m.id)return h.replace('<div class="fut ','<div class="fut rv-m ').replace(/(<div class="fut rv-m [^"]*"[^>]*>)/,`$1<span class="rv-star">★ ${E(r.mon.slice(0,3).toUpperCase())}</span>`)}catch(e){}return h});
 try{render()}catch(e){}
