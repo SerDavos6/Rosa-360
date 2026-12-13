@@ -40,9 +40,11 @@ button.rv-rec{cursor:pointer}
 .rv-motm{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:linear-gradient(120deg,var(--ac2),var(--sf));border:1px solid var(--bd);border-radius:18px;padding:14px;margin:0 0 12px;color:var(--tx);font-weight:400;min-height:0;position:relative;overflow:hidden}
 .rv-motm .rv-av{border:3px solid #ffd54a;width:58px;height:58px;font-size:24px}
 .rv-motm .rv-mt{flex:1;min-width:0}
-.rv-motm .rv-mt b{display:block;font:800 19px/1.15 var(--ui);letter-spacing:-.01em}
+.rv-motm .rv-mt b{display:block;font:800 19px/1.15 var(--ui);letter-spacing:-.01em;overflow-wrap:anywhere}
+.rv-motm .rv-mt span{display:block;overflow-wrap:anywhere}
+.rv-motm .rv-mt .eb{white-space:nowrap;letter-spacing:.06em;font-size:10.5px;overflow:hidden;text-overflow:ellipsis}
 .rv-motm .rv-mt span{font-size:12.5px;color:var(--mu)}
-.rv-motm .rv-vt{flex:none;text-align:center;font:700 30px/1 var(--num);color:var(--ac)}
+.rv-motm .rv-vt{flex:none;min-width:64px;text-align:center;font:700 30px/1 var(--num);color:var(--ac)}
 .rv-motm .rv-vt small{display:block;font:600 10px var(--ui);color:var(--mu);letter-spacing:.06em;margin-top:4px}
 .rv-star{position:absolute;top:8px;right:8px;z-index:3;background:#ffd54a;color:#111;font:800 10px/1 var(--ui);letter-spacing:.06em;padding:5px 7px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .fut.rv-m{box-shadow:0 0 0 2px #ffd54a,0 0 22px -2px rgba(255,213,74,.55)}
@@ -187,7 +189,7 @@ function motm(tid){const all=playedAll(tid),mk=all.length+'|'+tid+'|'+S.matches.
       const r={m,avg:sv/g.length,g:gl,a:as,p:g.length,mon:MESI[mo]};if(!v||r.avg>v.avg+1e-9||(Math.abs(r.avg-v.avg)<1e-9&&r.g>v.g))v=r})}
   motmMemo={k:mk,v};return v}
 function motmHtml(tid){const r=motm(tid);if(!r)return '';
-  return `<button type="button" class="rv-motm" onclick="S.pd='${r.m.id}';render()">${av(r.m)}<span class="rv-mt"><span class="eb">Giocatore di ${E(r.mon)}</span><b>${E(r.m.nick)}</b><span>${r.p} partite · ${r.g} gol · ${r.a} assist</span></span><span class="rv-vt">${r.avg.toFixed(1).replace('.',',')}<small>MEDIA VOTO</small></span></button>`}
+  return `<button type="button" class="rv-motm" onclick="S.pd='${r.m.id}';render()">${av(r.m)}<span class="rv-mt"><span class="eb">Giocatore del mese</span><b style="font-size:${typeof nameFs==='function'?nameFs(r.m.nick,19,11):19}px">${E(r.m.nick)}</b><span>${[E(r.mon[0].toUpperCase()+r.mon.slice(1)),r.p+' partite',r.g+' gol',r.a+' assist'].map(x=>'<i style="font-style:normal;white-space:nowrap">'+x+'</i>').join(' · ')}</span></span><span class="rv-vt">${r.avg.toFixed(1).replace('.',',')}<small>MEDIA VOTO</small></span></button>`}
 
 // ---------- Avviso "mancano giocatori" ----------
 function warnHtml(tid){const x=S.matches.filter(m=>m.tid===tid&&!m.played&&m.date>=today()).sort((a,b)=>a.date<b.date?-1:1)[0];if(!x)return '';
@@ -245,7 +247,7 @@ window.rvRecap=function(){const t=S.teams.find(x=>x.id===S.tid);if(!t)return;
 // ---------- aggancio alle funzioni esistenti ----------
 const wrap=(n,f)=>{const o=window[n];if(typeof o!=='function')return;window[n]=function(){return f(o,arguments)}};
 // Home: sotto la prossima partita, avviso conferme e giocatore del mese
-wrap('nextMatch',(o,a)=>{const h=o.apply(this,a);let extra='';try{const tid=S.tid;if(tid&&!S.fan&&S.tab==='home'&&!S.mid)extra=warnHtml(tid)+motmHtml(tid)}catch(e){}return h+extra});
+wrap('nextMatch',(o,a)=>{const h=o.apply(this,a);let extra='';try{const tid=S.tid;if(tid&&S.tab==='home'&&!S.mid)extra=(S.fan?'':warnHtml(tid))+motmHtml(tid)}catch(e){}return h+extra});
 // Classifiche › Squadra: record, traguardi, avversari e riepilogo
 wrap('squadBlock',(o,a)=>{const t=a[0],h=o.apply(this,a);if(S.tab!=='cls')return h;let x='';try{x=`<button class="p" style="width:100%;margin:4px 0 12px" onclick="rvRecap()">${ic('share')} Riepilogo stagione da condividere</button>`+recordsHtml(t)+`<div class="rv-cols"><div>${milestonesHtml(t)}</div><div>${oppsHtml(t)}</div></div>`}catch(e){console.error(e)}return h+x});
 // Partita: dai precedenti alla scheda completa dell'avversario
