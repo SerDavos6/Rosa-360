@@ -1,6 +1,5 @@
 // ===== Navigazione moderna (dic 2026) =====
 // - Partita: si apre scorrendo da destra sopra la schermata di prima e "Indietro" la richiude verso destra (come le app native)
-// - Dalla partita si torna indietro anche trascinando dal bordo sinistro dello schermo
 // - Schede dal basso (giocatore, avversario, MVP…): sfondo che si scurisce, maniglia, chiusura animata e trascinandole verso il basso
 // - Cambio scheda in basso: dissolvenza con un piccolo scorrimento e icona che "rimbalza"
 // - Pulsanti e carte che si abbassano leggermente al tocco
@@ -32,7 +31,7 @@ html.rv-anim #app{z-index:1}
 `;document.head.append(st);
 
 const key=()=>({tab:S.tab,mid:S.mid||null,pd:S.pd||null,tid:S.tid||null,fan:!!S.fan});
-let prev=null,busy=null,under=null;
+let prev=null,busy=null;
 const app=()=>document.getElementById('app');
 const parts=a=>[...a.children].filter(e=>!e.classList.contains('bn')&&!e.classList.contains('pmw')&&!e.classList.contains('rv-snap')&&!e.classList.contains('sk-b'));
 
@@ -47,7 +46,7 @@ function finish(){document.documentElement.classList.remove('rv-push','rv-anim')
 
 function slide(kind,s,from){if(busy)busy.forEach(x=>{try{x.cancel()}catch(e){}});finish();
   const a=app(),now=parts(a),H=document.documentElement;H.classList.add('rv-anim');
-  if(kind==='push'){H.classList.add('rv-push');under={w:s.w.cloneNode(true),sc:s.sc,mid:S.mid};s.w.style.zIndex=0;place(s);
+  if(kind==='push'){H.classList.add('rv-push');s.w.style.zIndex=0;place(s);
     busy=[s.w.animate([{transform:'translateX(0)',opacity:1},{transform:'translateX(-28%)',opacity:.55}],{duration:DUR,easing:EASE}),
       ...now.map(e=>e.animate([{transform:'translateX(100%)',boxShadow:'-12px 0 30px rgba(0,0,0,.35)'},{transform:'translateX(0)',boxShadow:'-12px 0 30px rgba(0,0,0,0)'}],{duration:DUR,easing:EASE}))]}
   else{s.w.style.zIndex=3;s.w.classList.add('pop');place(s);const x0=from||0;
@@ -93,17 +92,4 @@ document.addEventListener('touchend',()=>{if(!drag)return;const d=drag;drag=null
   if(d.dy>110||v>.6){const w=d.pm.parentElement;if(w&&w.id==='sheet')closeSheet();else if(S.pd){S.pd=null;render()}else if(w)w.remove()}
   else{d.pm.style.transition='transform .25s cubic-bezier(.2,.8,.2,1)';d.pm.style.transform='';const w=d.pm.parentElement;if(w)w.style.background='';setTimeout(()=>{d.pm.style.transition=''},260)}},{passive:true});
 
-// ---- dalla partita: trascinare dal bordo sinistro per tornare indietro ----
-let edge=null;
-document.addEventListener('touchstart',e=>{if(e.touches.length!==1||!S.mid||document.querySelector('.pmw')||RM())return;const t=e.touches[0];if(t.clientX>24)return;
-  const a=app();if(!a)return;edge={x0:t.clientX,y0:t.clientY,dx:0,on:false,els:parts(a),u:null}},{passive:true});
-document.addEventListener('touchmove',e=>{if(!edge)return;const t=e.touches[0],dx=t.clientX-edge.x0,dy=t.clientY-edge.y0;
-  if(!edge.on){if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>8){edge=null;return}if(dx<8)return;edge.on=true;
-    if(under&&under.mid===S.mid){const w=under.w.cloneNode(true);w.style.zIndex=0;document.documentElement.classList.add('rv-anim','rv-push');place({w,sc:under.sc});edge.u=w}}
-  if(edge.u){const k=Math.min(1,Math.max(0,dx)/innerWidth);edge.u.style.transform=`translateX(${-28*(1-k)}%)`;edge.u.style.opacity=.55+.45*k}
-  edge.dx=Math.max(0,dx);edge.els.forEach(el=>{el.style.transform=`translateX(${edge.dx}px)`;el.style.boxShadow='-12px 0 30px rgba(0,0,0,.35)'});e.preventDefault()},{passive:false});
-document.addEventListener('touchend',()=>{if(!edge)return;const d=edge;edge=null;if(!d.on)return;
-  const reset=()=>d.els.forEach(el=>{el.style.transform='';el.style.boxShadow=''}),drop=()=>{if(d.u){d.u.remove();document.documentElement.classList.remove('rv-anim','rv-push')}};
-  if(d.dx>innerWidth*.28&&typeof matchBack==='function'){window.__rvEdge=d.dx;reset();drop();matchBack()}
-  else{if(d.u){const u=d.u;u.animate([{transform:u.style.transform,opacity:u.style.opacity},{transform:'translateX(-28%)',opacity:.55}],{duration:220,easing:EASE}).finished.then(drop,drop)}d.els.forEach(el=>{const a=el.animate([{transform:`translateX(${d.dx}px)`},{transform:'translateX(0)'}],{duration:220,easing:EASE});el.style.transform='';el.style.boxShadow='';a.finished.catch(()=>{})})}},{passive:true});
 })();
