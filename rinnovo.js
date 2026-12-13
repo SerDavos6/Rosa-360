@@ -134,7 +134,9 @@ function records(tid){const l=playedSeason(tid);if(l.length<2)return null;
   // gol in partite consecutive (contano solo le partite in cui il giocatore era presente)
   let run=null;players(tid).forEach(m=>{let c=0;l.forEach(x=>{if(!(x.present||[]).includes(m.id))return;const g=+((x.stats||{})[m.id]||{}).g||0;if(g>0){c++;if(!run||c>run.n)run={n:c,m}}else c=0})});
   const cs=l.filter(x=>(+x.ga||0)===0).length;
-  return {l,win,unb,curN,last,bigW,bigL,most,top,run,cs}}
+  let bad=null,fair=null;players(tid).forEach(m=>{let y=0,rr=0,p=0;l.forEach(x=>{if(!(x.present||[]).includes(m.id))return;p++;const s=(x.stats||{})[m.id]||{};y+=+s.y||0;rr+=+s.r||0});
+    const k=y+rr*2;if(k>0&&(!bad||k>bad.k))bad={m,y,r:rr,k};if(k===0&&p>0&&(!fair||p>fair.p))fair={m,p}});
+  return {l,win,unb,curN,last,bigW,bigL,most,top,run,cs,bad,fair}}
 function recordsHtml(t){const r=records(t.id);if(!r)return '';
   const card=(icon,k,v,s,id)=>`<${id?`button type="button" onclick="${openM(id)}"`:'div'} class="rv-rec"><span class="rv-k">${ic(icon)}${k}</span><b>${v}</b><span class="rv-s">${s}</span></${id?'button':'div'}>`;
   const lastW={v:['vittoria','vittorie'],n:['pareggio','pareggi'],p:['sconfitta','sconfitte']}[r.last];
@@ -147,6 +149,8 @@ function recordsHtml(t){const r=records(t.id);if(!r)return '';
     r.most&&(+r.most.gf||0)+(+r.most.ga||0)>0?card('grid','Partita con più gol',(+r.most.gf||0)+(+r.most.ga||0)+' gol',E(r.most.gf)+'–'+E(r.most.ga)+' vs '+E(r.most.opp),r.most.id):'',
     r.top?card('star','Più gol in una partita',r.top.g,E(r.top.m.nick)+' vs '+E(r.top.x.opp),r.top.x.id):'',
     r.run&&r.run.n>1?card('ball','In gol di fila',r.run.n+' partite',E(r.run.m.nick)):'',
+    r.bad?card('card','Più cartellini',r.bad.y+r.bad.r,E(r.bad.m.nick)+' · '+r.bad.y+' gialli'+(r.bad.r?', '+r.bad.r+(r.bad.r>1?' rossi':' rosso'):'')):'',
+    r.fair&&r.fair.p>=5?card('rvthumb','Mai un cartellino',r.fair.p+' presenze',E(r.fair.m.nick)):'',
     r.cs?card('glove','Porta inviolata',r.cs,r.cs===1?'partita senza gol subiti':'partite senza gol subiti'):''
   ].filter(Boolean).join('');
   return `<h2>Record e curiosità · ${E(seasonTxt())}</h2><div class="rv-recs">${out}</div>`}
@@ -264,19 +268,19 @@ window.rvRecap=function(){const t=S.teams.find(x=>x.id===S.tid);if(!t)return;
 
 
 // ---------- Nuovi badge dei giocatori: compaiono solo quando sono stati ottenuti ----------
-try{Object.assign(IC,{rvflame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4.1 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',rveye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',rvzap:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',rvthumb:'<path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/>',rvlock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',rvflag:'<path d="M4 22V3"/><path d="M4 4h14l-3 4.5L18 13H4"/>',rvcrown:'<path d="m2 7 5 5 5-8 5 8 5-5-2 12H4z"/><path d="M4 22h16"/>'})}catch(e){}
-try{Object.assign(BADGES,{rvsr:['Bomber di serie','rvflame','BOMBER DI SERIE'],rvrg:['Regista','rveye','REGISTA'],rvga:['Doppia firma','rvzap','DOPPIA FIRMA'],rvsp:['Sempre presente','cal','SEMPRE PRESENTE'],rvfp:['Fair play','rvthumb','FAIR PLAY'],rvsa:['Saracinesca','rvlock','SARACINESCA'],rvb50:['Bandiera','rvflag','50 PRES.'],rvb100:['Bandiera','rvflag','100 PRES.'],rvl25:['Leggenda','rvcrown','25 GOL'],rvl50:['Leggenda','rvcrown','50 GOL']})}catch(e){}
+try{Object.assign(IC,{rvflame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4.1 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',rveye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',rvzap:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',rvthumb:'<path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/>',rvlock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',rvflag:'<path d="M4 22V3"/><path d="M4 4h14l-3 4.5L18 13H4"/>',rvcrown:'<path d="m2 7 5 5 5-8 5 8 5-5-2 12H4z"/><path d="M4 22h16"/>',rvtherm:'<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>'})}catch(e){}
+try{Object.assign(BADGES,{rvsr:['Bomber di serie','rvflame','BOMBER DI SERIE'],rvrg:['Regista','rveye','REGISTA'],rvga:['Doppia firma','rvzap','DOPPIA FIRMA'],rvsp:['Sempre presente','cal','SEMPRE PRESENTE'],rvfp:['Fair play','rvthumb','FAIR PLAY'],rvsa:['Saracinesca','rvlock','SARACINESCA'],rvb50:['Bandiera','rvflag','50 PRES.'],rvb100:['Bandiera','rvflag','100 PRES.'],rvl25:['Leggenda','rvcrown','25 GOL'],rvl50:['Leggenda','rvcrown','50 GOL'],rvy5:['Cartellino facile','card','5 GIALLI'],rvy10:['Collezionista di gialli','card','10 GIALLI'],rvred:['Testa calda','rvtherm','TESTA CALDA']})}catch(e){}
 function rvBadgeCalc(m,over){const all=S.matches.filter(x=>x.tid===m.tid).map(x=>over&&x.id===over.id?over:x).filter(x=>x.played).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const mine=all.filter(x=>(x.present||[]).includes(m.id)),st=x=>(x.stats||{})[m.id]||{};
-  let run=0,sr=0,clean=0,fp=0,rg=0,ga=0,sa=0,g=0;
+  let run=0,sr=0,clean=0,fp=0,rg=0,ga=0,sa=0,g=0,y=0,r=0;
   mine.forEach(x=>{const s=st(x),n=+s.g||0,a=+s.a||0;g+=n;run=n>0?run+1:0;sr=Math.max(sr,run);if(a>=3)rg++;if(n>0&&a>0)ga++;
-    clean=(+s.y||0)+(+s.r||0)>0?0:clean+1;fp=Math.max(fp,clean);if(m.pos==='P'&&(+x.ga||0)===0)sa++});
+    y+=+s.y||0;r+=+s.r||0;clean=(+s.y||0)+(+s.r||0)>0?0:clean+1;fp=Math.max(fp,clean);if(m.pos==='P'&&(+x.ga||0)===0)sa++});
   let se;try{se=activeSeason()==='all'?curSeason():activeSeason()}catch(e){se=null}
   const sl=se?all.filter(x=>seasonOf(x.date||'2000-01-01')===se):[],sp=sl.length>=5&&sl.every(x=>(x.present||[]).includes(m.id));
-  return {sr,rg,ga,sp,se,spn:sl.length,fp,sa,p:mine.length,g}}
-function rvBadgeKeys(c){return [c.sr>=3&&'rvsr',c.rg>0&&'rvrg',c.ga>0&&'rvga',c.sp&&'rvsp',c.fp>=10&&'rvfp',c.sa>=3&&'rvsa',c.p>=100?'rvb100':c.p>=50&&'rvb50',c.g>=50?'rvl50':c.g>=25&&'rvl25'].filter(Boolean)}
+  return {sr,rg,ga,sp,se,spn:sl.length,fp,sa,p:mine.length,g,y,r}}
+function rvBadgeKeys(c){return [c.sr>=3&&'rvsr',c.rg>0&&'rvrg',c.ga>0&&'rvga',c.sp&&'rvsp',c.fp>=10&&'rvfp',c.sa>=3&&'rvsa',c.p>=100?'rvb100':c.p>=50&&'rvb50',c.g>=50?'rvl50':c.g>=25&&'rvl25',c.y>=10?'rvy10':c.y>=5&&'rvy5',c.r>0&&'rvred'].filter(Boolean)}
 function rvBadgeNote(k,c){return {rvsr:c.sr>3?'Record: '+c.sr+' partite di fila in gol':'In gol 3 partite di fila',rvrg:'3 assist in una partita'+(c.rg>1?' · ×'+c.rg:''),rvga:'Gol + assist in una partita'+(c.ga>1?' · ×'+c.ga:''),
-  rvsp:'Tutte le partite '+c.se,rvfp:c.fp+' partite di fila senza cartellini',rvsa:c.sa+' porte inviolate',rvb50:c.p+' presenze',rvb100:c.p+' presenze',rvl25:c.g+' gol',rvl50:c.g+' gol'}[k]}
+  rvsp:'Tutte le partite '+c.se,rvfp:c.fp+' partite di fila senza cartellini',rvsa:c.sa+' porte inviolate',rvb50:c.p+' presenze',rvb100:c.p+' presenze',rvl25:c.g+' gol',rvl50:c.g+' gol',rvy5:c.y+' gialli',rvy10:c.y+' gialli',rvred:c.r>1?c.r+' rossi':'Un rosso'}[k]}
 
 // Capocannoniere e Assistman sono titoli di stagione: nella stagione scelta vale chi è in testa,
 // e chi li ha vinti in stagioni passate li tiene, con l'elenco delle stagioni (in "tutte le stagioni" si vedono tutti i titoli).
