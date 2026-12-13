@@ -187,23 +187,33 @@ window.rvOppBtn=function(name){return `<button class="s" style="width:100%;margi
 
 // ---------- Giocatore del mese ----------
 let motmMemo={k:'',v:null};
-function motm(tid){const all=playedAll(tid).filter(offMatch),mk=all.length+'|'+tid+'|'+S.matches.length+'|'+(all.length?all[all.length-1].id+(all[all.length-1].gf||0)+(all[all.length-1].ga||0):'');if(motmMemo.k===mk)return motmMemo.v;
-  const n=new Date();let y=n.getFullYear(),mo=n.getMonth();const ym=(y,m)=>y+'-'+String(m+1).padStart(2,'0');
-  let l=all.filter(x=>String(x.date||'').slice(0,7)===ym(y,mo));
-  if(l.length<2){mo--;if(mo<0){mo=11;y--}l=all.filter(x=>String(x.date||'').slice(0,7)===ym(y,mo))}
-  let v=null;if(l.length>=2){const need=Math.max(2,Math.ceil(l.length/2));
+const motmYm=(y,m)=>y+'-'+String(m+1).padStart(2,'0');
+// vincitore di un mese (ym = 'AAAA-MM'): servono almeno 2 partite ufficiali giocate nel mese e metà delle presenze
+function motmFor(tid,ym,all){all=all||playedAll(tid).filter(offMatch);const l=all.filter(x=>String(x.date||'').slice(0,7)===ym);
+  let v=null;if(l.length>=2){const need=Math.max(2,Math.ceil(l.length/2)),mo=+ym.slice(5,7)-1;
     players(tid).forEach(m=>{const g=l.filter(x=>(x.present||[]).includes(m.id));if(g.length<need)return;let sv=0,gl=0,as=0;g.forEach(x=>{const s=(x.stats||{})[m.id]||{};sv+=vote(s);gl+=+s.g||0;as+=+s.a||0});
-      const r={m,avg:sv/g.length,g:gl,a:as,p:g.length,mon:MESI[mo],ym:ym(y,mo),ids:g.map(x=>x.id)};if(!v||r.avg>v.avg+1e-9||(Math.abs(r.avg-v.avg)<1e-9&&r.g>v.g))v=r})}
+      const r={m,avg:sv/g.length,g:gl,a:as,p:g.length,mon:MESI[mo],y:+ym.slice(0,4),ym,ids:g.map(x=>x.id)};if(!v||r.avg>v.avg+1e-9||(Math.abs(r.avg-v.avg)<1e-9&&r.g>v.g))v=r})}
+  return v}
+function motm(tid){const all=playedAll(tid).filter(offMatch),mk=all.length+'|'+tid+'|'+S.matches.length+'|'+(all.length?all[all.length-1].id+(all[all.length-1].gf||0)+(all[all.length-1].ga||0):'');if(motmMemo.k===mk)return motmMemo.v;
+  const n=new Date();let y=n.getFullYear(),mo=n.getMonth();
+  let v=motmFor(tid,motmYm(y,mo),all);
+  if(!v&&all.filter(x=>String(x.date||'').slice(0,7)===motmYm(y,mo)).length<2){mo--;if(mo<0){mo=11;y--}v=motmFor(tid,motmYm(y,mo),all)}
   motmMemo={k:mk,v};return v}
+// tutti i giocatori del mese, dal più recente (fino al mese corrente)
+function motmHistory(tid){const all=playedAll(tid).filter(offMatch),now=motmYm(new Date().getFullYear(),new Date().getMonth());
+  return [...new Set(all.map(x=>String(x.date||'').slice(0,7)).filter(k=>/^\d{4}-\d{2}$/.test(k)&&k<=now))].sort().reverse().map(k=>motmFor(tid,k,all)).filter(Boolean)}
 function motmHtml(tid){const r=motm(tid);if(!r)return '';
   return `<button type="button" class="rv-motm" onclick="rvMotm()">${av(r.m)}<span class="rv-mt"><span class="eb">Giocatore del mese</span><b style="font-size:${typeof nameFs==='function'?nameFs(r.m.nick,19,11):19}px">${E(r.m.nick)}</b><span>${[E(r.mon[0].toUpperCase()+r.mon.slice(1)),r.p+' partite',r.g+' gol',r.a+' assist'].map(x=>'<i style="font-style:normal;white-space:nowrap">'+x+'</i>').join(' · ')}</span></span>${ic('chev')}</button>`}
-// tocco sulla card: le partite di quel mese con i numeri del giocatore, e da lì la partita o la scheda del giocatore
-window.rvMotm=function(){const r=motm(S.tid);if(!r)return;S.rvRe=['rvMotm'];const m=r.m,l=playedAll(S.tid).filter(offMatch).filter(x=>String(x.date||'').slice(0,7)===r.ym).sort((a,b)=>a.date<b.date?1:-1);
+// tocco sulla card: le partite di quel mese con i numeri del giocatore, e sotto i giocatori dei mesi passati (si aprono allo stesso modo)
+window.rvMotm=function(ym){const r=ym?motmFor(S.tid,ym):motm(S.tid);if(!r)return;S.rvRe=['rvMotm',ym||''];const m=r.m,l=playedAll(S.tid).filter(offMatch).filter(x=>String(x.date||'').slice(0,7)===r.ym).sort((a,b)=>a.date<b.date?1:-1);
   const row=x=>{const s=(x.stats||{})[m.id]||{},inn=(x.present||[]).includes(m.id),k=res(x),bits=inn?[s.g?ic('ball')+s.g:'',s.a?ic('assist')+s.a:'',s.y?ic('card','y')+s.y:'',s.r?ic('card','r')+s.r:''].filter(Boolean).map(b=>`<span>${b}</span>`).join('')||'<span class="mu">in campo</span>':'<span class="mu">non presente</span>';
     return `<button class="hm-row" onclick="${openM(x.id)}"><span class="hm-d"><b>${E(dt(x.date).d)}</b>${E(dt(x.date).m)}</span>${oppAv(S.tid,x.opp)}<span class="hm-t"><b>${E(x.opp||'')}</b><span class="lrb">${bits}</span></span><span class="hm-s ${k}">${E(x.gf)}–${E(x.ga)}</span></button>`};
-  sheet(`<div class="rv-ohd">${av(m,'rv-lg')}<div class="rv-mt"><span class="eb">Giocatore di ${E(r.mon)}</span><h2>${E(m.nick)}</h2><span class="mu">${r.p} partite · ${r.g} gol · ${r.a} assist</span></div><button onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
+  const cap=s=>s[0].toUpperCase()+s.slice(1),hist=motmHistory(S.tid).filter(h=>h.ym!==r.ym),
+    hrow=h=>`<button class="hm-row" onclick="rvMotm('${h.ym}')"><span class="hm-d"><b>${E(cap(h.mon).slice(0,3))}</b>${E(String(h.y))}</span>${av(h.m)}<span class="hm-t"><b>${E(h.m.nick)}</b><span class="mu">${h.p} partite · ${h.g} gol · ${h.a} assist</span></span>${ic('chev')}</button>`;
+  sheet(`<div class="rv-ohd">${av(m,'rv-lg')}<div class="rv-mt"><span class="eb">Giocatore di ${E(r.mon)} ${E(String(r.y))}</span><h2>${E(m.nick)}</h2><span class="mu">${r.p} partite · ${r.g} gol · ${r.a} assist</span></div><button onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
   <h2 style="margin-top:6px">Le partite di ${E(r.mon)}</h2><div class="card" style="padding:0 4px">${l.map(row).join('')}</div>
-  <button class="p" style="width:100%" onclick="closeSheet();S.pd='${m.id}';render()">${ic('user')} Apri la scheda di ${E(m.nick)}</button>`)};
+  <button class="p" style="width:100%" onclick="closeSheet();S.pd='${m.id}';render()">${ic('user')} Apri la scheda di ${E(m.nick)}</button>
+  ${hist.length?`<h2 style="margin-top:18px">Giocatori del mese</h2><div class="card" style="padding:0 4px">${hist.map(hrow).join('')}</div>`:''}`)};
 
 // ---------- Avviso "mancano giocatori" ----------
 function warnHtml(tid){const x=S.matches.filter(m=>m.tid===tid&&!m.played&&m.date>=today()).sort((a,b)=>a.date<b.date?-1:1)[0];if(!x)return '';
