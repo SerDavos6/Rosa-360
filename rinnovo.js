@@ -265,7 +265,7 @@ window.rvRecap=function(){const t=S.teams.find(x=>x.id===S.tid);if(!t)return;
 // ---------- aggancio alle funzioni esistenti ----------
 const wrap=(n,f)=>{const o=window[n];if(typeof o!=='function')return;window[n]=function(){return f(o,arguments)}};
 // Home: sotto la prossima partita, avviso conferme e giocatore del mese
-wrap('nextMatch',(o,a)=>{const h=o.apply(this,a);let extra='';try{const tid=S.tid;if(tid&&S.tab==='home'&&!S.mid)extra=(S.fan?'':warnHtml(tid))+motmHtml(tid)}catch(e){}return h+extra});
+wrap('nextMatch',(o,a)=>{const h=o.apply(this,a);let extra='';try{const tid=S.tid;if(tid&&S.tab==='home'&&!S.mid)extra=(S.fan?'':warnHtml(tid))+motmHtml(tid)+(!S.fan&&!S.edit&&typeof canManage==='function'&&canManage()?`<button class="hm-new" onclick="setEdit(true);openNm()">${ic('plus')} Nuova partita</button>`:'')}catch(e){}return h+extra});
 // Classifiche › Squadra: record, traguardi, avversari e riepilogo
 wrap('squadBlock',(o,a)=>{const t=a[0],h=o.apply(this,a);if(S.tab!=='cls')return h;let x='';try{x=`<button class="p" style="width:100%;margin:4px 0 12px" onclick="rvRecap()">${ic('share')} Riepilogo stagione da condividere</button>`+recordsHtml(t)+oppsHtml(t)}catch(e){console.error(e)}return h+x});
 // Partita: dai precedenti alla scheda completa dell'avversario
