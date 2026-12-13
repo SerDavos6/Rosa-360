@@ -5,6 +5,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="text-scale" content="scale">
+<script>/* tutti i telefoni (lato corto sotto 600): la pagina viene disegnata come su un iPhone largo 393 e poi rimpicciolita o ingrandita, così appare identica ovunque, anche in orizzontale; tablet e computer restano com'erano */(function(){var m=document.querySelector('meta[name=viewport]'),q=matchMedia('(orientation: landscape)');function f(){var a=screen.width,b=screen.height,c=Math.min(a,b),l=Math.max(a,b);if(!c||c>=600||c===393)return;m.setAttribute('content','width='+Math.round((q.matches?l:c)*393/c)+', viewport-fit=cover, interactive-widget=resizes-content')}f();q.addEventListener&&q.addEventListener('change',f)})()</script>
 <title>Rosa 360 – gestione calcio e calcetto</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0d1014">
@@ -364,7 +365,7 @@ img.rn-lg{background:#fff}
 .rn-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rn-two .rn-go{font-size:14px;padding:0 8px}
 .rn-cnt{text-align:center;font-size:12px;opacity:.85;margin-top:8px}
 `;document.head.append(st)})();</script><script src="tifoso.js?v=19"></script><script src="push.js?v=8"></script><script src="collega.js?v=4"></script>
-<script src="torneo.js?v=32"></script><script src="matchday.js?v=16"></script>
+<script src="torneo.js?v=33"></script><script src="matchday.js?v=16"></script>
 
 <script>
 const POS={P:"Portiere",D:"Difensore",C:"Centrocampista",A:"Attaccante"};
