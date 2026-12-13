@@ -267,11 +267,11 @@ const wrap=(n,f)=>{const o=window[n];if(typeof o!=='function')return;window[n]=f
 // Home: sotto la prossima partita, avviso conferme e giocatore del mese
 wrap('nextMatch',(o,a)=>{const h=o.apply(this,a);let extra='';try{const tid=S.tid;if(tid&&S.tab==='home'&&!S.mid)extra=(S.fan?'':warnHtml(tid))+motmHtml(tid)}catch(e){}return h+extra});
 // Classifiche › Squadra: record, traguardi, avversari e riepilogo
-wrap('squadBlock',(o,a)=>{const t=a[0],h=o.apply(this,a);if(S.tab!=='cls')return h;let x='';try{x=`<button class="p" style="width:100%;margin:4px 0 12px" onclick="rvRecap()">${ic('share')} Riepilogo stagione da condividere</button>`+recordsHtml(t)+`<div class="rv-cols"><div>${milestonesHtml(t)}</div><div>${oppsHtml(t)}</div></div>`}catch(e){console.error(e)}return h+x});
+wrap('squadBlock',(o,a)=>{const t=a[0],h=o.apply(this,a);if(S.tab!=='cls')return h;let x='';try{x=`<button class="p" style="width:100%;margin:4px 0 12px" onclick="rvRecap()">${ic('share')} Riepilogo stagione da condividere</button>`+recordsHtml(t)+oppsHtml(t)}catch(e){console.error(e)}return h+x});
 // Partita: dai precedenti alla scheda completa dell'avversario
 wrap('h2hCard',(o,a)=>{const h=o.apply(this,a);if(!h||a[3])return h;try{const tid=a[0],k=key(a[1]);if(playedAll(tid).some(x=>key(x.opp)===k&&x.id!==a[2]))return h+rvOppBtn(a[1])}catch(e){}return h});
-// Scheda giocatore: confronto e prossimi traguardi
-wrap('badgePanel',(o,a)=>{const m=a[0],h=o.apply(this,a);if(!m||m.role!=='giocatore'||players(m.tid).length<2)return h;let x='';try{x=myMilestonesHtml(m).replace('I tuoi prossimi traguardi',myMember()&&myMember().id===m.id?'I tuoi prossimi traguardi':'Prossimi traguardi')}catch(e){}return h+x+`<div class="row" style="margin:12px 0 0"><button class="s" onclick="rvCmp('${m.id}')">${ic('users')} Testa a testa con un compagno</button></div>`});
+// Scheda giocatore: confronto con un compagno
+wrap('badgePanel',(o,a)=>{const m=a[0],h=o.apply(this,a);if(!m||m.role!=='giocatore'||players(m.tid).length<2)return h;return h+`<div class="row" style="margin:12px 0 0"><button class="s" onclick="rvCmp('${m.id}')">${ic('users')} Testa a testa con un compagno</button></div>`});
 // Indietro da una partita aperta con rvGo
 wrap('matchBack',(o,a)=>{const r=S.ret;if(!(r&&r.rv&&r.mid===S.mid))return o.apply(this,a);
   S.ret=null;S.mid=null;S.mt=null;S.tab=r.tab;S.pd=r.pd;render();
