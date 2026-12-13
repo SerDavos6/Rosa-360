@@ -384,6 +384,15 @@
   window.trEdCancel = () => { delete st().ed; R(); };
   window.trDelRes = i => { const o = clone(T()); o.res.splice(i, 1); save(o); };
   window.trForce = g => { const o = clone(T()); o.force = o.force || {}; o.force[g] = !o.force[g]; save(o); };
+  // la riga dei rigori compare solo se il risultato (o la somma di andata e ritorno) è in parità
+  document.addEventListener('input', e => {
+    const t = e.target, box = t && t.id && /^k-.*g[ha]$/.test(t.id) && t.closest('.trk'), row = box && box.querySelector('.irp');
+    if (!row) return;
+    const v = [...box.querySelectorAll('input[id$="gh"],input[id$="ga"]')].map(i => num(i.value));
+    let tie = v.every(x => x != null);
+    if (tie) tie = v.length === 4 ? v[0] + v[2] === v[1] + v[3] : v[0] === v[1];
+    row.hidden = !tie;
+  });
   window.trSaveKo2 = key => {
     const o = clone(T()), g = (l, s) => num(val('k-' + key + '-' + l + s));
     const a = [g('a', 'gh'), g('a', 'ga')], r = [g('r', 'gh'), g('r', 'ga')], ph = g('r', 'ph'), pa = g('r', 'pa');
@@ -430,8 +439,8 @@
     '.trt th{width:25px}.trt th:first-child{width:22px}.trt th.w{width:34px}.trt th.l{width:auto}.trt td.l{overflow-wrap:anywhere}@media (max-width:480px){.trt .x{display:none}}' +
     '.trt .l{text-align:left}.trt .me td{font-weight:800;background:var(--sf)}.trt tr.cut td{border-bottom:2px solid var(--bd)}' +
     '.trk{padding:10px 0;border-bottom:1px solid var(--bd)}.trk .tm{display:flex;justify-content:space-between;gap:8px;padding:2px 0}' +
-    '.trk .ph{color:var(--mu);font-style:italic}.trk input[type=number]{width:56px;min-height:40px;text-align:center}.trk .w{font-weight:800}' +
-    '.trk .ir{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.trk details{margin-top:6px}.trk summary{cursor:pointer}' +
+    '.trk .ph{color:var(--mu);font-style:italic}.trk input[type=number]{width:56px;min-height:40px;padding:8px 4px;text-align:center}.trk .w{font-weight:800}' +
+    '.trk .ir{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.trk .ir>.mu:first-child{flex:0 0 62px}.trk .ir[hidden]{display:none}.trk details{margin-top:6px}.trk summary{cursor:pointer}' +
     // tabellone grafico: colonne = turni, linee che collegano ogni coppia di partite alla successiva
     '.tbr{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:4px 0 10px;margin:0 -4px}.tbc{display:flex;flex-direction:column;flex:0 0 auto;width:168px}' +
     '.tbc .tbt{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mu);text-align:center;padding:0 0 6px}.tbc .tbl{flex:1;display:flex;flex-direction:column}' +
@@ -704,7 +713,7 @@
     return chips + tbl.replace('</div><p class="mu"', '</div>' + legend + '<p class="mu"') + force + mine;
   }
 
-  function node2Html(n, mgr) {
+  function node2Html(n, mgr, close) {
     const ready = n.h && n.a, r = n.r, L = r ? r.legs : [null, null], k = n.key;
     const nm = (x, lab, win) => '<span class="' + (x ? (win ? 'w' : '') : 'ph') + '">' + E(x || lab) + '</span>';
     const leg = (i, t) => { const x = L[i]; return '<div class="mu" style="font-size:12px;margin-top:4px">' + t + ': ' + (x ? x.gh + '–' + x.ga + (x.ph != null ? ' (rigori ' + x.ph + '–' + x.pa + ')' : '') + (x.auto ? ' · dalla partita nell’app' : '') : 'da giocare') + '</div>'; };
@@ -716,14 +725,14 @@
     if (mgr && ready) {
       const v = (x, f) => x && x[f] != null ? ' value="' + x[f] + '"' : '', inp = (l, f, x, ph, lab) => '<input id="k-' + k + '-' + l + f + '" type="number" min="0" max="99" inputmode="numeric" placeholder="' + ph + '"' + v(x, f) + ' aria-label="' + E(lab) + '">';
       h += '<div class="ir"><span class="mu">Andata</span>' + inp('a', 'gh', L[0], 'Gol', 'Andata gol ' + n.h) + '<span>–</span>' + inp('a', 'ga', L[0], 'Gol', 'Andata gol ' + n.a) + '</div>' +
-        '<div class="ir"><span class="mu">Ritorno</span>' + inp('r', 'gh', L[1], 'Gol', 'Ritorno gol ' + n.h) + '<span>–</span>' + inp('r', 'ga', L[1], 'Gol', 'Ritorno gol ' + n.a) +
-        '<span class="mu">rigori</span>' + inp('r', 'ph', L[1], '–', 'Rigori ' + n.h) + '<span>–</span>' + inp('r', 'pa', L[1], '–', 'Rigori ' + n.a) + '</div>' +
-        '<div class="ir"><button class="s" onclick="trSaveKo2(\'' + k + '\')">Salva</button>' + (r && !r.auto ? '<button class="s" onclick="trClearKo(\'' + k + '\')">Azzera</button>' : '') + '</div>';
+        '<div class="ir"><span class="mu">Ritorno</span>' + inp('r', 'gh', L[1], 'Gol', 'Ritorno gol ' + n.h) + '<span>–</span>' + inp('r', 'ga', L[1], 'Gol', 'Ritorno gol ' + n.a) + '</div>' +
+        '<div class="ir irp"' + (L[0] && L[1] && L[0].gh + L[1].gh === L[0].ga + L[1].ga ? '' : ' hidden') + '><span class="mu">Rigori</span>' + inp('r', 'ph', L[1], '–', 'Rigori ' + n.h) + '<span>–</span>' + inp('r', 'pa', L[1], '–', 'Rigori ' + n.a) + '</div>' +
+        '<div class="ir">' + '<button class="s" onclick="trSaveKo2(\'' + k + '\')">Salva</button>' + (r && !r.auto ? '<button class="s" onclick="trClearKo(\'' + k + '\')">Azzera</button>' : '') + (close || '') + '</div>';
     }
     return h + '</div>';
   }
-  function nodeHtml(n, mgr, first, allNames) {
-    if (n.two) return node2Html(n, mgr);
+  function nodeHtml(n, mgr, first, allNames, close) {
+    if (n.two) return node2Html(n, mgr, close);
     const ready = n.h && n.a && !n.bye, r = n.r;
     const nm = (x, lab, win) => '<span class="' + (x ? (win ? 'w' : '') : 'ph') + '">' + E(x || lab) + '</span>';
     const sc = r ? [r.gh, r.ga] : ['–', '–'];
@@ -732,9 +741,9 @@
       '<div class="tm">' + nm(n.a, n.al, n.w && n.w === n.a) + '<b>' + (n.bye ? '' : sc[1]) + (r && r.pa != null ? ' (' + r.pa + ')' : '') + '</b></div>';
     if (mgr && ready) {
       const k = n.key, v = (x, f) => x && x[f] != null ? ' value="' + x[f] + '"' : '';
-      h += '<div class="ir"><input id="k-' + k + '-gh" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol"' + v(r, 'gh') + ' aria-label="Gol ' + E(n.h) + '"><span>–</span><input id="k-' + k + '-ga" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol"' + v(r, 'ga') + ' aria-label="Gol ' + E(n.a) + '">' +
-        '<span class="mu">rigori</span><input id="k-' + k + '-ph" type="number" min="0" max="99" inputmode="numeric" placeholder="–"' + v(r, 'ph') + ' aria-label="Rigori ' + E(n.h) + '"><span>–</span><input id="k-' + k + '-pa" type="number" min="0" max="99" inputmode="numeric" placeholder="–"' + v(r, 'pa') + ' aria-label="Rigori ' + E(n.a) + '">' +
-        '<button class="s" onclick="trSaveKo(\'' + k + '\')">Salva</button>' + (r && !r.auto ? '<button class="s" onclick="trClearKo(\'' + k + '\')">Azzera</button>' : '') + '</div>';
+      h += '<div class="ir"><span class="mu">Gol</span><input id="k-' + k + '-gh" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol"' + v(r, 'gh') + ' aria-label="Gol ' + E(n.h) + '"><span>–</span><input id="k-' + k + '-ga" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol"' + v(r, 'ga') + ' aria-label="Gol ' + E(n.a) + '"></div>' +
+        '<div class="ir irp"' + (r && r.gh === r.ga ? '' : ' hidden') + '><span class="mu">Rigori</span><input id="k-' + k + '-ph" type="number" min="0" max="99" inputmode="numeric" placeholder="–"' + v(r, 'ph') + ' aria-label="Rigori ' + E(n.h) + '"><span>–</span><input id="k-' + k + '-pa" type="number" min="0" max="99" inputmode="numeric" placeholder="–"' + v(r, 'pa') + ' aria-label="Rigori ' + E(n.a) + '"></div>' +
+        '<div class="ir"><button class="s" onclick="trSaveKo(\'' + k + '\')">Salva</button>' + (r && !r.auto ? '<button class="s" onclick="trClearKo(\'' + k + '\')">Azzera</button>' : '') + (close || '') + '</div>';
     }
     if (r && r.auto) h += '<p class="mu" style="white-space:normal;margin:6px 0 0">Risultato preso dalla partita registrata nell’app' + (r.date ? ' (' + dmy(r.date) + ')' : '') + '.' +
       (r.gh === r.ga ? (mgr ? ' È finita in parità: aggiungi i rigori e salva per decidere chi passa.' : ' È finita in parità: chi passa si decide ai rigori.') : (mgr ? ' Se serve correggerlo, inserisci qui il risultato giusto.' : '')) + '</p>';
@@ -783,7 +792,9 @@
     const k = st().sel, n = k && N[k];
     if (!n) return mgr ? '<p class="mu" style="white-space:normal">Tocca una partita del tabellone per inserire o correggere il risultato.</p>' : '';
     const first = /^K1-/.test(k);
-    return '<div class="card tbd" id="tr-brd">' + nodeHtml(n, mgr, first, first ? names : null) + '<p style="margin:8px 0 0"><button class="s" onclick="trSel(\'' + k + '\')">Chiudi</button></p></div>';
+    const cb = '<button class="s" onclick="trSel(\'' + k + '\')">Chiudi</button>', body = nodeHtml(n, mgr, first, first ? names : null, cb);
+    // Chiudi sta sulla stessa riga di Salva quando c'è; altrimenti da solo sotto
+    return '<div class="card tbd" id="tr-brd">' + body + (body.includes(cb) ? '' : '<p style="margin:8px 0 0">' + cb + '</p>') + '</div>';
   }
 
   // "Siete qui": l'ultima partita del tabellone in cui compare la propria squadra
