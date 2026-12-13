@@ -113,7 +113,11 @@ const av=(m,c)=>m&&m.photo&&safeSrc(m.photo)?`<img loading="lazy" decoding="asyn
 const ini=s=>E(String(s||'?').replace(/[^A-Za-z0-9À-ÿ ]/g,'').split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'?');
 const oppLogoOf=(tid,name)=>{const k=key(name),x=S.matches.filter(m=>m.tid===tid&&m.oppLogo&&key(m.opp)===k).sort((a,b)=>a.date<b.date?1:-1)[0];return x?x.oppLogo:''};
 const oppAv=(tid,name,c)=>{const l=oppLogoOf(tid,name),s=l&&safeSrc(l);return s?`<img loading="lazy" decoding="async" class="rv-av sq ${c||''}" src="${s}" alt="">`:`<span class="rv-av sq ${c||''}">${ini(name)}</span>`};
-const openM=id=>typeof openMatchFromMatch==='function'?`openMatchFromMatch('${id}')`:`S.mid='${id}';S.mt=null;render()`;
+const openM=id=>`rvGo('${id}')`;
+// Apre una partita da Classifiche o da una scheda (avversario, giocatore del mese); "indietro" riporta lì, scheda riaperta allo stesso punto.
+window.rvGo=function(id){const sh=document.querySelector('#sheet .pm'),v=document.querySelector('.view');
+  S.ret={mid:id,rv:1,tab:S.tab,pd:S.pd,sc:v?v.scrollTop:0,re:sh?S.rvRe:null,ssc:sh?sh.scrollTop:0};closeSheet();S.pd=null;
+  if(S.tab!=='home'&&S.tab!=='cal')S.tab='home';S.mid=id;S.mt=null;try{LIVE.mid=null}catch(e){}render();setTimeout(()=>{const w=document.querySelector('.view');if(w)w.scrollTop=0},0)};
 const dshort=d=>{try{return dt(d).f}catch(e){return d||''}};
 const seasonTxt=()=>{try{return activeSeason()==='all'?'tutte le stagioni':seasonLabel().toLowerCase()}catch(e){return 'stagione'}};
 const mgrNow=()=>typeof canManage==='function'&&canManage()&&!!S.edit&&!S.fan;
@@ -165,7 +169,7 @@ function oppList(tid){const g={};playedAll(tid).forEach(x=>{const k=key(x.opp);i
 function oppRow(tid,o){return `<button type="button" class="rv-opp" data-opp="${E(o.name)}" onclick="rvOpp(this.dataset.opp)">${oppAv(tid,o.name)}<span class="rv-on"><b>${E(o.name)}</b><span>${o.r.g} ${o.r.g===1?'partita':'partite'} · gol ${o.r.gf}–${o.r.ga}</span></span><span class="rv-vnp"><i class="v">${o.r.v}</i><i class="n">${o.r.n}</i><i class="p">${o.r.p}</i></span>${ic('chev')}</button>`}
 function oppsHtml(t){const l=oppList(t.id);if(!l.length)return '';const N=6,more=l.length>N&&!S.rvAllOpp;
   return `<h2>Avversari · tutti i precedenti</h2><div class="card">${(more?l.slice(0,N):l).map(o=>oppRow(t.id,o)).join('')}${more?`<button class="s rv-more" onclick="S.rvAllOpp=1;render()">Mostra tutte (${l.length})</button>`:''}</div>`}
-window.rvOpp=function(name){const tid=S.tid,k=key(name),l=playedAll(tid).filter(x=>key(x.opp)===k);if(!l.length)return;
+window.rvOpp=function(name){S.rvRe=['rvOpp',name];const tid=S.tid,k=key(name),l=playedAll(tid).filter(x=>key(x.opp)===k);if(!l.length)return;
   const r=teamRec(l),sc={};l.forEach(x=>Object.entries(x.stats||{}).forEach(([id,s])=>{if(+s.g>0){const m=(typeof mbr==='function'?mbr(x,id):null);if(m)(sc[m.id]=sc[m.id]||{m,g:0}).g+=+s.g}}));
   const top=Object.values(sc).sort((a,b)=>b.g-a.g).slice(0,5),best=l.slice().sort((a,b)=>((+b.gf||0)-(+b.ga||0))-((+a.gf||0)-(+a.ga||0)))[0];
   const nx=S.matches.filter(x=>x.tid===tid&&!x.played&&x.date>=today()&&key(x.opp)===k).sort((a,b)=>a.date<b.date?-1:1)[0];
@@ -173,7 +177,7 @@ window.rvOpp=function(name){const tid=S.tid,k=key(name),l=playedAll(tid).filter(
   <div class="rv-tiles"><div><b>${r.g}</b>GIOCATE</div><div><b style="color:#34d399">${r.v}</b>VINTE</div><div><b style="color:#f5b40a">${r.n}</b>PARI</div><div><b style="color:#f87171">${r.p}</b>PERSE</div><div><b>${r.gf}</b>GOL FATTI</div><div><b>${r.ga}</b>GOL SUBITI</div></div>
   ${best&&(+best.gf||0)>(+best.ga||0)?`<p class="mu" style="white-space:normal;margin:0 0 12px">Vittoria più larga: <b style="color:var(--tx)">${E(best.gf)}–${E(best.ga)}</b> il ${E(dshort(best.date))}</p>`:''}
   ${top.length?`<h2 style="margin-top:4px">I nostri marcatori contro di loro</h2><div class="card">${top.map((e,i)=>`<div class="lr"><span class="rk">${i+1}</span>${av(e.m)}<b style="flex:1">${E(e.m.nick)}</b><b class="gold hd">${e.g}</b></div>`).join('')}</div>`:''}
-  ${h2hCard(tid,name,null,true)}`)};
+  ${h2hCard(tid,name,null,true).replace(/openMatchFromMatch\('([^']+)'\)/g,"rvGo('$1')")}`)};
 window.rvOppBtn=function(name){return `<button class="s" style="width:100%;margin:-4px 0 12px" data-opp="${E(name)}" onclick="rvOpp(this.dataset.opp)">${ic('shield')} Scheda completa dell’avversario</button>`};
 
 // ---------- Giocatore del mese ----------
@@ -189,9 +193,9 @@ function motm(tid){const all=playedAll(tid),mk=all.length+'|'+tid+'|'+S.matches.
 function motmHtml(tid){const r=motm(tid);if(!r)return '';
   return `<button type="button" class="rv-motm" onclick="rvMotm()">${av(r.m)}<span class="rv-mt"><span class="eb">Giocatore del mese</span><b style="font-size:${typeof nameFs==='function'?nameFs(r.m.nick,19,11):19}px">${E(r.m.nick)}</b><span>${[E(r.mon[0].toUpperCase()+r.mon.slice(1)),r.p+' partite',r.g+' gol',r.a+' assist'].map(x=>'<i style="font-style:normal;white-space:nowrap">'+x+'</i>').join(' · ')}</span></span>${ic('chev')}</button>`}
 // tocco sulla card: le partite di quel mese con i numeri del giocatore, e da lì la partita o la scheda del giocatore
-window.rvMotm=function(){const r=motm(S.tid);if(!r)return;const m=r.m,l=playedAll(S.tid).filter(x=>String(x.date||'').slice(0,7)===r.ym).sort((a,b)=>a.date<b.date?1:-1);
+window.rvMotm=function(){const r=motm(S.tid);if(!r)return;S.rvRe=['rvMotm'];const m=r.m,l=playedAll(S.tid).filter(x=>String(x.date||'').slice(0,7)===r.ym).sort((a,b)=>a.date<b.date?1:-1);
   const row=x=>{const s=(x.stats||{})[m.id]||{},inn=(x.present||[]).includes(m.id),k=res(x),bits=inn?[s.g?ic('ball')+s.g:'',s.a?ic('assist')+s.a:'',s.y?ic('card','y')+s.y:'',s.r?ic('card','r')+s.r:''].filter(Boolean).map(b=>`<span>${b}</span>`).join('')||'<span class="mu">in campo</span>':'<span class="mu">non presente</span>';
-    return `<button class="hm-row" onclick="closeSheet();${openM(x.id)}"><span class="hm-d"><b>${E(dt(x.date).d)}</b>${E(dt(x.date).m)}</span>${oppAv(S.tid,x.opp)}<span class="hm-t"><b>${E(x.opp||'')}</b><span class="lrb">${bits}</span></span><span class="hm-s ${k}">${E(x.gf)}–${E(x.ga)}</span></button>`};
+    return `<button class="hm-row" onclick="${openM(x.id)}"><span class="hm-d"><b>${E(dt(x.date).d)}</b>${E(dt(x.date).m)}</span>${oppAv(S.tid,x.opp)}<span class="hm-t"><b>${E(x.opp||'')}</b><span class="lrb">${bits}</span></span><span class="hm-s ${k}">${E(x.gf)}–${E(x.ga)}</span></button>`};
   sheet(`<div class="rv-ohd">${av(m,'rv-lg')}<div class="rv-mt"><span class="eb">Giocatore di ${E(r.mon)}</span><h2>${E(m.nick)}</h2><span class="mu">${r.p} partite · ${r.g} gol · ${r.a} assist</span></div><button onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
   <h2 style="margin-top:6px">Le partite di ${E(r.mon)}</h2><div class="card" style="padding:0 4px">${l.map(row).join('')}</div>
   <button class="p" style="width:100%" onclick="closeSheet();S.pd='${m.id}';render()">${ic('user')} Apri la scheda di ${E(m.nick)}</button>`)};
@@ -259,6 +263,10 @@ wrap('squadBlock',(o,a)=>{const t=a[0],h=o.apply(this,a);if(S.tab!=='cls')return
 wrap('h2hCard',(o,a)=>{const h=o.apply(this,a);if(!h||a[3])return h;try{const tid=a[0],k=key(a[1]);if(playedAll(tid).some(x=>key(x.opp)===k&&x.id!==a[2]))return h+rvOppBtn(a[1])}catch(e){}return h});
 // Scheda giocatore: confronto e prossimi traguardi
 wrap('badgePanel',(o,a)=>{const m=a[0],h=o.apply(this,a);if(!m||m.role!=='giocatore'||players(m.tid).length<2)return h;let x='';try{x=myMilestonesHtml(m).replace('I tuoi prossimi traguardi',myMember()&&myMember().id===m.id?'I tuoi prossimi traguardi':'Prossimi traguardi')}catch(e){}return h+x+`<div class="row" style="margin:12px 0 0"><button class="s" onclick="rvCmp('${m.id}')">${ic('users')} Testa a testa con un compagno</button></div>`});
+// Indietro da una partita aperta con rvGo
+wrap('matchBack',(o,a)=>{const r=S.ret;if(!(r&&r.rv&&r.mid===S.mid))return o.apply(this,a);
+  S.ret=null;S.mid=null;S.mt=null;S.tab=r.tab;S.pd=r.pd;render();
+  setTimeout(()=>{const v=document.querySelector(r.pd?'.pm':'.view');if(v)v.scrollTop=r.sc||0;if(r.re&&typeof window[r.re[0]]==='function'){window[r.re[0]](r.re[1]);const sh=document.querySelector('#sheet .pm');if(sh)setTimeout(()=>{sh.scrollTop=r.ssc||0},0)}},30)});
 // Carte: stella sul giocatore del mese
 wrap('fut',(o,a)=>{const m=a[0],h=o.apply(this,a);try{const r=m&&m.role==='giocatore'&&motm(m.tid);if(r&&r.m.id===m.id)return h.replace('<div class="fut ','<div class="fut rv-m ').replace(/(<div class="fut rv-m [^"]*"[^>]*>)/,`$1<span class="rv-star">★ ${E(r.mon.slice(0,3).toUpperCase())}</span>`)}catch(e){}return h});
 try{render()}catch(e){}
