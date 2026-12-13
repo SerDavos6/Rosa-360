@@ -333,7 +333,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=39"></script><script src="match-report.js?v=39"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=39"></script><script src="match-report.js?v=40"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -960,8 +960,8 @@ function calView(t,mgr,home){
   const form=mgr&&S.nm?`<div class="card" id="nmcard"><h3>Nuova partita</h3><div class="row"><input id="md" type="date"><input id="mo" placeholder="Avversario" list="ol" autocomplete="off" oninput="h2hLive(this.value);if(typeof oppType==='function')oppType(this.value)"></div><div id="opp-sug">${typeof oppSugHtml==="function"?oppSugHtml():""}</div><datalist id="ol">${[...new Set(S.matches.filter(x=>x.tid===S.tid).map(x=>x.opp).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join("")}</datalist><div id="h2h-live"></div>
   <div class="row"><div><label for="ml">Luogo (facoltativo)</label><input id="ml" maxlength="300" placeholder="Nome del posto o indirizzo"></div><div><label for="mh">Ora (facoltativa)</label><input id="mh" type="time"></div></div>
   <div class="row"><div><label for="mc">Campo (facoltativo)</label><input id="mc" maxlength="20" placeholder="es. 3"></div></div>
-  <label>Torneo / campionato</label><input id="mt" list="tl" placeholder="es. Campionato CSI"><datalist id="tl">${tourNames(tor.filter(n=>n!=="Amichevoli")).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
-  ${phaseFields("m")}
+  ${kindSeg("m",0)}<div id="mkw"><label for="mt">Nome del torneo o campionato</label><input id="mt" list="tl" maxlength="80" placeholder="es. Campionato CSI"><datalist id="tl">${tourNames(tor.filter(n=>n!=="Amichevoli")).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+  ${phaseFields("m")}</div>
   <label>Logo avversario (facoltativo)</label><input type="file" accept="image/*" onchange="oppLogo(this)"><div class="mu" id="lg"></div><div class="row" style="margin-top:12px"><button class="p" onclick="addMatch()">Aggiungi</button><button onclick="S.nm=false;logoTmp=null;render()">Annulla</button></div></div>`:"";
   const row=x=>`<div class="mrow ${x.played?(x.gf>x.ga?"w":x.gf<x.ga?"l":"d"):"u"}" onclick="S.mid='${x.id}';render()">${(d=>`<div class="db"><b>${d.d}</b>${d.m}</div>`)(dt(x.date))}${crest(x.oppLogo,ic("shield"),"sm")}<div class="mid"><b class="hd">vs ${esc(x.opp)}</b><div class="mu">${esc([x.tourn||"Amichevoli",matchPhase(x)].filter(Boolean).join(" · "))}${x.played?" · "+(x.present||[]).length+" in campo":""}</div><div class="mu">${esc([matchPlace(x),matchDetail(x).time].filter(Boolean).join(" · "))}</div>${(m=>m?`<div class="gold">${ic("trophy")} MVP ${esc(m.m.nick)}</div>`:"")(x.played?mvp(x):null)}</div>
   <div class="rs">${x.played?`<b class="hd sp ${x.gf>x.ga?"v":x.gf<x.ga?"p":"n"}">${esc(x.gf)}–${esc(x.ga)}</b>`:'<span class="tag">Da giocare</span>'}</div></div>`;
@@ -974,8 +974,9 @@ function calView(t,mgr,home){
 function openNm(){S.nm=true;S.nmOpp=null;S.nmSug=null;render();toTop()}
 async function addMatch(){
   if(!v("md")||!v("mo"))return;
-  const pf=phaseRead("m");if(!pf)return;
-  const op=S.nmOpp&&S.nmOpp.name===v("mo")?S.nmOpp:null,id=rid()+rid(),match={tid:S.tid,location:v("ml"),field:v("mc"),time:v("mh"),date:v("md"),opp:v("mo"),tourn:v("mt"),oppLogo:logoTmp||(op&&/^https:\/\//.test(op.logo||"")?op.logo:"")||(S.matches.filter(x=>x.tid===S.tid&&x.oppLogo&&String(x.opp||"").trim().toLowerCase()===v("mo").toLowerCase()).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).oppLogo||"",played:false,gf:0,ga:0,present:[],stats:{},...pf,...(op?{oppTid:op.id}:{})};
+  const fr=kindFriendly("m");if(!fr&&!v("mt")){toast("Scrivi il nome del torneo, oppure scegli Amichevole.");return}
+  const pf=fr?{ph:"",dn:0,phx:""}:phaseRead("m");if(!pf)return;
+  const op=S.nmOpp&&S.nmOpp.name===v("mo")?S.nmOpp:null,id=rid()+rid(),match={tid:S.tid,location:v("ml"),field:v("mc"),time:v("mh"),date:v("md"),opp:v("mo"),tourn:fr?"":v("mt"),oppLogo:logoTmp||(op&&/^https:\/\//.test(op.logo||"")?op.logo:"")||(S.matches.filter(x=>x.tid===S.tid&&x.oppLogo&&String(x.opp||"").trim().toLowerCase()===v("mo").toLowerCase()).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).oppLogo||"",played:false,gf:0,ga:0,present:[],stats:{},...pf,...(op?{oppTid:op.id}:{})};
   try{await S.db.doc("matches/"+id).set(match);logoTmp=null;S.nmOpp=null;S.nmSug=null;S.mid=id;S.nm=false;
     S.err="";
   }catch(e){S.err="Impossibile creare la partita: verifica la connessione e riprova."}
@@ -1070,8 +1071,8 @@ function matchParts(x,mgr){
   const infoM=`${x.played?risC+presC:presC+risC}<div class="card"><div class="idg">${det("Data","cal",x.date?dt(x.date).f:"")}${det("Ora","clock",md.time)}${det("Campo","field",md.field)}</div>${md.location||matchPlace(x)?`<div class="ipl">${ic("pin")}<b>${esc(md.location||matchPlace(x))}</b><button class="s" onclick="openMaps('${x.id}')">${ic("pin")} Maps</button></div>`:""}
   <button class="s edb${S.edet?" on":""}" onclick="S.edet=!S.edet;$('edet').hidden=!S.edet;this.classList.toggle('on',S.edet)">${ic("pen")} Modifica dettagli</button>
   <div id="edet"${S.edet?"":" hidden"}><div class="row match-detail-row"><div><label for="emd">Data</label><input id="emd" type="date" value="${esc(x.date||"")}"></div><div><label for="eop">Avversario</label><input id="eop" maxlength="80" value="${esc(x.opp||"")}"></div></div>
-  <label for="etr">Torneo / campionato</label><input id="etr" list="etl" maxlength="80" placeholder="Vuoto = amichevole" value="${esc(x.tourn||"")}"><datalist id="etl">${tourNames([...new Set(S.matches.filter(m=>m.tid===x.tid).map(m=>m.tourn).filter(Boolean))]).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
-  ${phaseFields("e",x,false)}
+  ${kindSeg("e",!x.tourn)}<div id="ekw"${x.tourn?"":" hidden"}><label for="etr">Nome del torneo o campionato</label><input id="etr" list="etl" maxlength="80" placeholder="es. Campionato CSI" value="${esc(x.tourn||"")}"><datalist id="etl">${tourNames([...new Set(S.matches.filter(m=>m.tid===x.tid).map(m=>m.tourn).filter(Boolean))]).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+  ${phaseFields("e",x,false)}</div>
   ${drs.length?`<div class="pc-sub" style="margin-top:14px">Traguardi dei dirigenti</div>${[["elb","Diretta seguita da","lb"]].concat(x.pens?[["epb","Rigori gestiti da","pb"]]:[]).map(([i,l,k])=>`<label for="${i}">${l}</label><select id="${i}" onchange="markDirty()"><option value="">—</option>${drs.map(d=>`<option value="${d.id}"${x[k]===d.id?" selected":""}>${esc(d.nick)}</option>`).join("")}</select>`).join("")}`:""}
   <div class="row match-detail-row"><div><label for="el">Luogo</label><input id="el" maxlength="300" value="${esc(md.location)}"></div><div><label for="eh">Ora</label><input id="eh" type="time" value="${esc(md.time)}"></div></div><div class="row"><div><label for="ec">Campo (facoltativo)</label><input id="ec" maxlength="20" placeholder="es. 3" value="${esc(md.field)}"></div></div>
   <label>Cambia logo avversario</label><input type="file" accept="image/*" onchange="matchLogo(this,'${x.id}')"></div></div>
@@ -1143,9 +1144,9 @@ function collectMatch(id){
   const {id:_,...rest}=x;return {...rest,gf:+v("gf")||0,ga:+v("ga")||0,played:$("pl").checked,present,stats,formation:collectFormation(x)};}
 async function saveMatch(id){
   if(typeof lvPending==="function"&&lvPending(id))return toast("Ci sono eventi della diretta ancora da inviare: riprova appena tornano in rete.");
-  const pf=phaseRead("e");if(!pf)return;
+  const efr=kindFriendly("e")||!v("etr"),pf=efr?{ph:"",dn:0,phx:""}:phaseRead("e");if(!pf)return;
   if(!v("emd")||!v("eop"))return toast("Data e avversario sono obbligatori.");
-  const data={...collectMatch(id),location:v("el"),time:v("eh"),field:v("ec"),date:v("emd"),opp:v("eop"),tourn:v("etr"),...pf},bb=badgeKeys(data.tid);
+  const data={...collectMatch(id),location:v("el"),time:v("eh"),field:v("ec"),date:v("emd"),opp:v("eop"),tourn:efr?"":v("etr"),...pf},bb=badgeKeys(data.tid);
   if(data.oppTid&&data.opp!==S.matches.find(m=>m.id===id).opp)delete data.oppTid;
   {[["elb","lb"],["epb","pb"]].forEach(([i,k])=>{const e=$(i);if(e){if(e.value)data[k]=e.value;else delete data[k]}});}   // traguardi dirigenti (diretta e rigori, correggibili a mano)   // avversario cambiato: cade il collegamento alla squadra iscritta
   // Salvataggio sicuro con più dirigenti: si riparte dalla copia appena letta dal database e si scrivono sopra solo i campi
