@@ -72,6 +72,7 @@ button.rv-rec{cursor:pointer}
 .rv-ohd{display:flex;align-items:center;gap:14px;margin-bottom:10px}
 .rv-ohd .rv-mt{flex:1;min-width:0}
 .rv-ohd h2{margin:0;overflow-wrap:anywhere}
+.rv-mvp{display:flex;align-items:center;gap:12px}.rv-mvp>.ic{flex:none;width:24px;height:24px;color:#ffd54a}.rv-mvp .rv-mt{flex:1;min-width:0}.rv-mvp .rv-mt b{display:block;font-size:17px}
 .rv-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
 .rv-tiles div{background:var(--bg);border-radius:12px;padding:10px 4px;text-align:center;font-size:11px;font-weight:700;color:var(--mu);letter-spacing:.04em}
 .rv-tiles b{display:block;font:700 24px/1.1 var(--num);color:var(--tx)}
@@ -217,6 +218,14 @@ window.rvMin=function(){const T=S.teams.find(t=>t.id===S.tid);if(!T)return;const
 window.rvMinSave=async function(){const n=Math.max(1,Math.min(30,parseInt(document.getElementById('rv-min').value,10)||7)),T=S.teams.find(t=>t.id===S.tid);if(!T)return;
   try{await S.db.doc('teams/'+T.id).update({minP:n});T.minP=n;closeSheet();toast('Minimo aggiornato',true);render()}catch(e){toast('Salvataggio non riuscito: riprova.')}};
 
+// ---------- Cambio MVP dopo la fine partita ----------
+window.rvMvp=function(id){const x=S.matches.find(m=>m.id===id);if(!x)return;const cur=(typeof mvp==='function'&&mvp(x)||{}).m;
+  const l=(x.present||[]).map(pid=>{const m=typeof mbr==='function'?mbr(x,pid):null,s=(x.stats||{})[pid]||{};return m&&m.role!=='dirigente'?{m,s,v:vote(s)}:null}).filter(Boolean).sort((a,b)=>b.v-a.v);
+  const line=s=>[s.g?s.g+' gol':'',s.a?s.a+' assist':''].filter(Boolean).join(' · ')||'&nbsp;';
+  sheet(`<h2 style="margin-top:0">Migliore in campo</h2><p class="mu" style="white-space:normal">vs ${E(x.opp)} · ${E(dshort(x.date))}</p><div class="rv-pick">${l.map(e=>`<button class="${cur&&cur.id===e.m.id?'p':''}" onclick="rvMvpSave('${x.id}','${e.m.id}')">${av(e.m)}<span>${E(e.m.nick)}</span><small class="mu" style="font-weight:600">${line(e.s)}</small></button>`).join('')}</div><div class="row" style="margin-top:12px"><button onclick="closeSheet()">Annulla</button></div>`)};
+window.rvMvpSave=async function(id,pid){const x=S.matches.find(m=>m.id===id);if(!x)return;
+  try{await S.db.doc('matches/'+id).update({mvp:pid});x.mvp=pid;closeSheet();toast('MVP aggiornato',true);render()}catch(e){toast('MVP non salvato: riprova.')}};
+
 // ---------- Testa a testa tra giocatori ----------
 window.rvCmp=function(id){const m=S.members.find(x=>x.id===id);if(!m)return;const l=players(m.tid).filter(x=>x.id!==id).sort((a,b)=>ovr(b)-ovr(a));
   sheet(`<h2 style="margin-top:0">Confronta ${E(m.nick)} con…</h2><div class="rv-pick">${l.map(x=>`<button onclick="rvCmpShow('${id}','${x.id}')">${av(x)}<span>${E(x.nick)}</span></button>`).join('')}</div><div class="row" style="margin-top:12px"><button onclick="closeSheet()">Chiudi</button></div>`)};
@@ -267,6 +276,9 @@ wrap('badgePanel',(o,a)=>{const m=a[0],h=o.apply(this,a);if(!m||m.role!=='giocat
 wrap('matchBack',(o,a)=>{const r=S.ret;if(!(r&&r.rv&&r.mid===S.mid))return o.apply(this,a);
   S.ret=null;S.mid=null;S.mt=null;S.tab=r.tab;S.pd=r.pd;render();
   setTimeout(()=>{const v=document.querySelector(r.pd?'.pm':'.view');if(v)v.scrollTop=r.sc||0;if(r.re&&typeof window[r.re[0]]==='function'){window[r.re[0]](r.re[1]);const sh=document.querySelector('#sheet .pm');if(sh)setTimeout(()=>{sh.scrollTop=r.ssc||0},0)}},30)});
+// Partita giocata, dirigente in modifica: MVP sempre cambiabile
+wrap('matchParts',(o,a)=>{const p=o.apply(this,a);try{const x=a[0];if(p&&x&&x.played&&a[1]&&mgrNow()){const b=typeof mvp==='function'?mvp(x):null;
+  p.body=`<div class="card rv-mvp">${ic('trophy')}<div class="rv-mt"><span class="eb">Migliore in campo</span><b>${b&&b.m?E(b.m.nick):'Nessuno'}</b>${x.mvp?'':'<span class="mu">scelto in automatico</span>'}</div><button class="s" onclick="rvMvp('${x.id}')">Cambia</button></div>`+p.body}}catch(e){}return p});
 // Carte: stella sul giocatore del mese
 wrap('fut',(o,a)=>{const m=a[0],h=o.apply(this,a);try{const r=m&&m.role==='giocatore'&&motm(m.tid);if(r&&r.m.id===m.id)return h.replace('<div class="fut ','<div class="fut rv-m ').replace(/(<div class="fut rv-m [^"]*"[^>]*>)/,`$1<span class="rv-star">★ ${E(r.mon.slice(0,3).toUpperCase())}</span>`)}catch(e){}return h});
 try{render()}catch(e){}
