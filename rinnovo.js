@@ -277,6 +277,15 @@ function rvBadgeCalc(m,over){const all=S.matches.filter(x=>x.tid===m.tid).map(x=
 function rvBadgeKeys(c){return [c.sr>=3&&'rvsr',c.rg>0&&'rvrg',c.ga>0&&'rvga',c.sp&&'rvsp',c.fp>=10&&'rvfp',c.sa>=3&&'rvsa',c.p>=100?'rvb100':c.p>=50&&'rvb50',c.g>=50?'rvl50':c.g>=25&&'rvl25'].filter(Boolean)}
 function rvBadgeNote(k,c){return {rvsr:c.sr>3?'Record: '+c.sr+' partite di fila in gol':'In gol 3 partite di fila',rvrg:'3 assist in una partita'+(c.rg>1?' · ×'+c.rg:''),rvga:'Gol + assist in una partita'+(c.ga>1?' · ×'+c.ga:''),
   rvsp:'Tutte le partite '+c.se,rvfp:c.fp+' partite di fila senza cartellini',rvsa:c.sa+' porte inviolate',rvb50:c.p+' presenze',rvb100:c.p+' presenze',rvl25:c.g+' gol',rvl50:c.g+' gol'}[k]}
+
+// Capocannoniere e Assistman sono titoli di stagione: nella stagione scelta vale chi è in testa,
+// e chi li ha vinti in stagioni passate li tiene, con l'elenco delle stagioni (in "tutte le stagioni" si vedono tutti i titoli).
+function rvTitles(tid){const by={};S.matches.forEach(x=>{if(x.tid!==tid||!x.played||!x.date)return;const se=seasonOf(x.date);const b=by[se]=by[se]||{g:{},a:{}};
+  Object.entries(x.stats||{}).forEach(([id,s])=>{b.g[id]=(b.g[id]||0)+(+s.g||0);b.a[id]=(b.a[id]||0)+(+s.a||0)})});
+  const ids=new Set(players(tid).map(m=>m.id)),out={};
+  Object.entries(by).forEach(([se,b])=>['g','a'].forEach(k=>{const l=Object.entries(b[k]).filter(([id,v])=>ids.has(id)&&v>0),top=Math.max(0,...l.map(e=>e[1]));
+    l.filter(e=>e[1]===top).forEach(([id,v])=>{((out[id]=out[id]||{g:[],a:[]})[k]).push({se,v})})}));
+  for(const id in out)['g','a'].forEach(k=>out[id][k].sort((p,q)=>p.se<q.se?-1:1));return out}
 // ---------- aggancio alle funzioni esistenti ----------
 const wrap=(n,f)=>{const o=window[n];if(typeof o!=='function')return;window[n]=function(){return f(o,arguments)}};
 // Home: sotto la prossima partita, avviso conferme e giocatore del mese
@@ -294,6 +303,12 @@ wrap('matchBack',(o,a)=>{const r=S.ret;if(!(r&&r.rv&&r.mid===S.mid))return o.app
 // Partita giocata, dirigente in modifica: MVP sempre cambiabile
 wrap('matchParts',(o,a)=>{const p=o.apply(this,a);try{const x=a[0];if(p&&x&&x.played&&a[1]&&mgrNow()){const b=typeof mvp==='function'?mvp(x):null;
   p.body=`<div class="card rv-mvp">${ic('trophy')}<div class="rv-mt"><span class="eb">Migliore in campo</span><b>${b&&b.m?E(b.m.nick):'Nessuno'}</b>${x.mvp?'':'<span class="mu">scelto in automatico</span>'}</div><button class="s" onclick="rvMvp('${x.id}')">Cambia</button></div>`+p.body}}catch(e){}return p});
+wrap('badgeList',(o,a)=>{const m=a[0],l=o.apply(this,a);if(!m||m.role!=='giocatore')return l;try{
+  const t=(rvTitles(m.tid)[m.id])||{g:[],a:[]},act=activeSeason(),all=act==='all',cur=curSeason();
+  [['cap','g','gol'],['ast','a','assist']].forEach(([k,f,u])=>{const won=t[f],past=won.filter(w=>w.se!==cur&&(all||w.se!==act)),i=l.findIndex(e=>e.k===k),here=!all&&i>=0&&l[i].on;
+    if(all){if(i>=0)l.splice(i,1);if(won.length)l.push({k,on:true,note:won.map(w=>w.se===cur?w.se+' (in corso)':w.se).join(', '),label:BADGES[k][0]+(won.length>1?' ×'+won.length:''),icon:BADGES[k][1],short:BADGES[k][2]});return}
+    if(here){if(past.length)l[i]={...l[i],note:l[i].note+' · vinto anche nel '+past.map(w=>w.se).join(', ')};return}
+    if(past.length)l.push({k,on:true,note:'Stagion'+(past.length>1?'i ':'e ')+past.map(w=>w.se).join(', '),label:BADGES[k][0],icon:BADGES[k][1],short:BADGES[k][2]})})}catch(e){}return l});
 // Badge nuovi: nell'elenco dei traguardi (solo quelli ottenuti), sulla carta e nei festeggiamenti dopo il salvataggio
 wrap('badgeList',(o,a)=>{const m=a[0],l=o.apply(this,a);if(!m||m.role!=='giocatore')return l;try{const c=rvBadgeCalc(m);return l.concat(rvBadgeKeys(c).map(k=>({k,on:true,note:rvBadgeNote(k,c),label:BADGES[k][0],icon:BADGES[k][1],short:BADGES[k][2]})))}catch(e){return l}});
 wrap('badgeKeys',(o,a)=>{const r=o.apply(this,a);try{players(a[0]).forEach(m=>{r[m.id]=(r[m.id]||[]).concat(rvBadgeKeys(rvBadgeCalc(m,a[1])))})}catch(e){}return r});
