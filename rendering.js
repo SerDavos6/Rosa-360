@@ -21,7 +21,7 @@ W0.homeTab=function(t,mgr){
   const pl=ms.filter(x=>x.played).sort((a,b)=>a.date<b.date?1:-1);
   const row=x=>{const d=dt(x.date),k=x.played?res(x):'';
     return `<button class="hm-row" onclick="S.mid='${x.id}';render()"><span class="hm-d"><b>${d.d}</b>${d.m}</span>${crest(x.oppLogo,iniOf(x.opp),'hm-lg')}<span class="hm-t"><b>${esc(x.opp)}</b><span>${esc([x.tourn||'Amichevole',matchPhase(x)].filter(Boolean).join(' · '))}</span></span>${x.played?`<span class="hm-s ${k}">${esc(x.gf)}–${esc(x.ga)}${(p=>p?`<small>rig. ${p.h}–${p.a}</small>`:'')(typeof pensOf==='function'&&pensOf(x))}</span>`:`<span class="hm-u">${esc(matchDetail(x).time||'Da giocare')}</span>`}</button>`};
-  const fm=pl.slice(0,5).reverse().map(x=>`<i class="rb ${res(x)}">${res(x).toUpperCase()}</i>`).join('');
+  const fm=pl.filter(x=>!isInh(x)).slice(0,5).reverse().map(x=>`<i class="rb ${res(x)}">${res(x).toUpperCase()}</i>`).join('');
   const shown=S.allM?pl:pl.slice(0,5);
   return `${form}${nextMatch(all)}${typeof torneoHome==='function'?torneoHome():''}
   ${mgr&&!S.nm?`<button class="hm-new" onclick="openNm()">${ic('plus')} Nuova partita</button>`:''}

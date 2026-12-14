@@ -169,7 +169,7 @@ function myMilestonesHtml(m){if(!m||m.role!=='giocatore')return '';const l=miles
   return `<h2>I tuoi prossimi traguardi</h2><div class="card">${l.map(e=>msRow(e,true)).join('')}</div>`}
 
 // ---------- Avversari ----------
-function oppList(tid){const g={};playedAll(tid).forEach(x=>{const k=key(x.opp);if(!k)return;(g[k]=g[k]||{name:x.opp,l:[]}).l.push(x);g[k].name=x.opp});
+function oppList(tid){const g={};playedAll(tid).forEach(x=>{const k=key(x.opp);if(!k||isInh(x))return;(g[k]=g[k]||{name:x.opp,l:[]}).l.push(x);g[k].name=x.opp});
   return Object.values(g).map(o=>({...o,r:teamRec(o.l),last:o.l[o.l.length-1]})).sort((a,b)=>b.r.g-a.r.g||(a.last.date<b.last.date?1:-1))}
 function oppRow(tid,o){return `<button type="button" class="rv-opp" data-opp="${E(o.name)}" onclick="rvOpp(this.dataset.opp)">${oppAv(tid,o.name)}<span class="rv-on"><b>${E(o.name)}</b><span>${o.r.g} ${o.r.g===1?'partita':'partite'} · gol ${o.r.gf}–${o.r.ga}</span></span><span class="rv-vnp"><i class="v">${o.r.v}</i><i class="n">${o.r.n}</i><i class="p">${o.r.p}</i></span>${ic('chev')}</button>`}
 function oppsHtml(t){const l=oppList(t.id);if(!l.length)return '';const N=6,more=l.length>N&&!S.rvAllOpp;

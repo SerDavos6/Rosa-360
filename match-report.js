@@ -9,9 +9,21 @@ function phaseFields(pre,x,dis){const p=PHASES[x&&x.ph]?x.ph:'',d=dis?'disabled'
   <div id="${pre}pdw" style="display:${p==='G'?'block':'none'}"><label for="${pre}dn">Numero giornata</label><input id="${pre}dn" type="number" min="1" max="99" inputmode="numeric" value="${esc((x&&x.dn)||'')}" ${d}></div>
   <div id="${pre}pxw" style="display:${p&&p!=='G'?'block':'none'}"><label for="${pre}px">Dettaglio (facoltativo)</label><input id="${pre}px" maxlength="30" placeholder="es. Gold, Play Out" value="${esc((x&&x.phx)||'')}" ${d}></div></div>`}
 // Tipo di partita: Amichevole oppure Torneo / campionato. Con Amichevole spariscono torneo e fase (pre = 'm' nuova partita, 'e' modifica).
-function kindSeg(pre,fr){return `<label>Tipo di partita</label><div class="seg kseg" id="${pre}ks" role="radiogroup">${[[1,'Amichevole'],[0,'Torneo / campionato']].map(([f,n])=>`<button type="button" role="radio" aria-checked="${!!f===!!fr}" class="${!!f===!!fr?'on':''}" onclick="kindSet('${pre}',${f})">${n}</button>`).join('')}</div>`}
-function kindSet(pre,f){const w=document.getElementById(pre+'kw');if(!w)return;w.hidden=!!f;document.querySelectorAll('#'+pre+'ks button').forEach((b,i)=>{const on=i===(f?0:1);b.classList.toggle('on',on);b.setAttribute('aria-checked',on)});if(!f){const t=w.querySelector('input');if(t&&!t.value)setTimeout(()=>t.focus(),50)}if(pre==='e'&&typeof markDirty==='function')markDirty()}
+function kindSeg(pre,fr,inh){const b=(on,attr,click,n)=>`<button type="button" role="radio" aria-checked="${on}" class="${on?'on':''}" onclick="${click}">${n}</button>`;
+  return `<label>Tipo di partita</label><div class="seg kseg" id="${pre}ks" role="radiogroup">${b(!!fr,0,`kindSet('${pre}',1)`,'Amichevole')}${b(!fr,0,`kindSet('${pre}',0)`,'Torneo / campionato')}</div>
+  <div id="${pre}fw" data-inh="${inh?1:0}"${fr?'':' hidden'}><div class="seg kseg" id="${pre}vs" role="radiogroup">${b(!inh,0,`vsSet('${pre}',0)`,'Contro un’altra squadra')}${b(!!inh,0,`vsSet('${pre}',1)`,'Tra di noi')}</div></div>`}
+function segOn(id,i){document.querySelectorAll('#'+id+' button').forEach((b,k)=>{b.classList.toggle('on',k===i);b.setAttribute('aria-checked',k===i)})}
+function kindSet(pre,f){const w=document.getElementById(pre+'kw'),fw=document.getElementById(pre+'fw');if(!w)return;w.hidden=!!f;if(fw)fw.hidden=!f;segOn(pre+'ks',f?0:1);oppVis(pre);
+  if(!f){const t=w.querySelector('input');if(t&&!t.value)setTimeout(()=>t.focus(),50)}if(pre==='e'&&typeof markDirty==='function')markDirty()}
+// amichevole tra di noi (partitella): niente avversario, i presenti si dividono in squadra A e B
+function vsSet(pre,i){const fw=document.getElementById(pre+'fw');if(!fw)return;fw.dataset.inh=i?1:0;segOn(pre+'vs',i);oppVis(pre);if(pre==='e'&&typeof markDirty==='function')markDirty()}
 function kindFriendly(pre){const w=document.getElementById(pre+'kw');return !!(w&&w.hidden)}
+function kindInh(pre){const fw=document.getElementById(pre+'fw');return kindFriendly(pre)&&!!fw&&fw.dataset.inh==='1'}
+function oppVis(pre){const h=kindInh(pre);document.querySelectorAll((pre==='m'?'#nmcard':'#edet')+' .oppf').forEach(e=>e.style.display=h?'none':'')}
+// squadre della partitella: x.side = {idGiocatore:'a'|'b'}
+function sideSet(btn,s){const r=btn.closest('.sdr');if(!r)return;r.dataset.s=s;r.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));if(typeof markDirty==='function')markDirty()}
+function sideRead(){const o={};document.querySelectorAll('.sdr[data-s]').forEach(r=>{if(r.dataset.s==='a'||r.dataset.s==='b')o[r.dataset.id]=r.dataset.s});return o}
+const isInh=x=>!!(x&&x.inh&&!x.tourn);
 function phaseSync(pre){const p=document.getElementById(pre+'ph').value;document.getElementById(pre+'pdw').style.display=p==='G'?'block':'none';document.getElementById(pre+'pxw').style.display=p&&p!=='G'?'block':'none'}
 // Restituisce i campi da salvare, oppure null (con avviso) se manca il numero della giornata.
 function phaseRead(pre){const p=(document.getElementById(pre+'ph')||{}).value||'';
