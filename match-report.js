@@ -26,6 +26,13 @@ function oppVis(pre){const h=kindInh(pre);document.querySelectorAll((pre==='m'?'
 function sideSet(btn,s){const r=btn.closest('.sdr');if(!r)return;r.dataset.s=s;r.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));if(typeof markDirty==='function')markDirty()}
 function sideRead(){const o={};document.querySelectorAll('.sdr[data-s]').forEach(r=>{if(r.dataset.s==='a'||r.dataset.s==='b')o[r.dataset.id]=r.dataset.s});return o}
 const isInh=x=>!!(x&&x.inh&&!x.tourn);
+// logo della squadra A o B nelle partitelle: lettera su colore diverso (A colore squadra, B chiaro)
+const sideLogo=(s,cls)=>`<span class="${cls||''} sdlg sd-${s}" aria-label="Squadra ${s.toUpperCase()}">${s.toUpperCase()}</span>`;
+// divide i presenti della partitella: 'r' a caso, 'e' equilibrate per overall (a serpentina)
+function sideAuto(k){const rows=[...document.querySelectorAll('.sdr[data-id]')];if(!rows.length)return;
+  const ov=id=>{const m=(S.members||[]).find(y=>y.id===id);return m&&m.role==='giocatore'&&typeof ovr==='function'?ovr(m):60};
+  let l=rows.map(r=>({r,v:ov(r.dataset.id),z:Math.random()}));l.sort(k==='e'?(a,b)=>b.v-a.v||a.z-b.z:(a,b)=>a.z-b.z);
+  l.forEach((e,i)=>{const s=k==='e'?([0,3].includes(i%4)?'a':'b'):(i%2?'b':'a');const b=e.r.querySelector('button[data-s="'+s+'"]');if(b)sideSet(b,s)})}
 function phaseSync(pre){const p=document.getElementById(pre+'ph').value;document.getElementById(pre+'pdw').style.display=p==='G'?'block':'none';document.getElementById(pre+'pxw').style.display=p&&p!=='G'?'block':'none'}
 // Restituisce i campi da salvare, oppure null (con avviso) se manca il numero della giornata.
 function phaseRead(pre){const p=(document.getElementById(pre+'ph')||{}).value||'';
@@ -473,11 +480,12 @@ function resultData(x){
   const st=x.stats||{},mem=id=>{const m=mbr(x,id);return m&&m.tid===x.tid&&m.role==='giocatore'?m:undefined};
   const all=Object.keys(st).map(id=>({m:mem(id),g:+st[id].g||0,a:+st[id].a||0,y:+st[id].y||0,r:+st[id].r||0})).filter(e=>e.m);
   const present=(x.present||[]).map(mem).filter(Boolean),b=typeof mvp==='function'?mvp(x):null;
-  return {cards:{y:all.filter(e=>e.y>0).map(e=>e.m.nick+(e.y>1?' ×'+e.y:'')),r:all.filter(e=>e.r>0).map(e=>e.m.nick+(e.r>1?' ×'+e.r:''))},gf:+x.gf||0,ga:+x.ga||0,played:!!x.played,present,
+  if(isInh(x)){const sd=x.side||{};all.forEach(e=>{const s=sd[e.m.id];if(s)e.m={...e.m,nick:e.m.nick+' ('+s.toUpperCase()+')'}})}
+  return {inh:isInh(x),cards:{y:all.filter(e=>e.y>0).map(e=>e.m.nick+(e.y>1?' ×'+e.y:'')),r:all.filter(e=>e.r>0).map(e=>e.m.nick+(e.r>1?' ×'+e.r:''))},gf:+x.gf||0,ga:+x.ga||0,played:!!x.played,present,
     scorers:all.filter(e=>e.g>0).sort((p,q)=>q.g-p.g||q.a-p.a),assists:all.filter(e=>e.a>0&&!e.g).sort((p,q)=>q.a-p.a),
     keeper:present.filter(m=>(+(st[m.id]||{}).gs||0)+(+(st[m.id]||{}).ps||0)>0).sort((p,q)=>(+st[q.id].gs||0)+(+st[q.id].ps||0)-(+st[p.id].gs||0)-(+st[p.id].ps||0))[0]||present.find(m=>m.pos==='P')||null,mvp:b&&b.m&&b.m.role==='giocatore'?b.m:null};
 }
-function resultOutcome(R){return !R.played?{label:'DA GIOCARE',color:'#8b95a3',foot:'Forza ragazzi'}:R.gf>R.ga?{label:'VITTORIA',color:'#2fbf71',foot:'Che squadra!'}:R.gf<R.ga?{label:'SCONFITTA',color:'#e5484d',foot:'Ci rifaremo'}:{label:'PAREGGIO',color:'#f5c518',foot:'Si va avanti'}}
+function resultOutcome(R){if(R.inh&&R.played)return R.gf===R.ga?{label:'PAREGGIO',color:'#f5c518',foot:'Bella partitella'}:{label:'VINCE LA '+(R.gf>R.ga?'A':'B'),color:'#2fbf71',foot:'Bella partitella'};return !R.played?{label:'DA GIOCARE',color:'#8b95a3',foot:'Forza ragazzi'}:R.gf>R.ga?{label:'VITTORIA',color:'#2fbf71',foot:'Che squadra!'}:R.gf<R.ga?{label:'SCONFITTA',color:'#e5484d',foot:'Ci rifaremo'}:{label:'PAREGGIO',color:'#f5c518',foot:'Si va avanti'}}
 function resultFigures(R){
   const f=[];if(!R.played)return f;const star=!!R.mvp&&!!R.keeper&&R.mvp.id===R.keeper.id;
   if(R.keeper)f.push({m:R.keeper,keeper:true,star,role:(star?'MVP · ':'')+(R.ga===0?'PORTA INVIOLATA':R.ga+(R.ga===1?' GOL SUBITO':' GOL SUBITI'))});
@@ -598,11 +606,11 @@ function resultPresent(ctx,R,P,top){
   resultLabel(ctx,'PRESENTI · '+R.present.length,top,P.text);ctx.font='500 28px Oswald, sans-serif';ctx.fillStyle=P.text;ctx.globalAlpha=.8;ctx.textAlign='center';
   const ls=wrapReport(ctx,names,900).slice(0,3);ls.forEach((l,i)=>ctx.fillText(l,540,top+44+i*40));ctx.globalAlpha=1;return top+44+ls.length*40;
 }
-async function resultStoryBlob(x,options={}){
+async function resultStoryBlob(x,options={}){if(isInh(x))x={...x,opp:'Squadra B',oppLogo:''};
   if(document.fonts){await Promise.all([document.fonts.load('700 150px Oswald'),document.fonts.load('500 30px Oswald'),ensureCaveat()]).catch(()=>{});await document.fonts.ready;}
-  const {team}=reportLines(x),W=1080,H=1920,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=W;canvas.height=H;
+  const team=(t=>isInh(x)?{...t,name:'Squadra A',logo:''}:t)(reportLines(x).team),W=1080,H=1920,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=W;canvas.height=H;
   const P=options.palette||formationDefaults(team,await reportPalette(team)),layout=options.layout||'campo',R=resultData(x),O=resultOutcome(R),bg=P.background;
-  const logos=await Promise.all([reportLogo(team.logo),reportLogo(x.oppLogo)]),kick=(x.tourn||'Amichevole').toUpperCase().slice(0,28);
+  const logos=await Promise.all([reportLogo(team.logo),reportLogo(x.oppLogo)]),kick=kindLbl(x).toUpperCase().slice(0,28);
   const empty=R.played?(R.gf>0?'MARCATORI NON REGISTRATI':'NESSUN GOL A REFERTO'):'PARTITA DA GIOCARE',pres=top=>options.full?resultPresent(ctx,R,P,top):top;
   ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
   if(layout==='campo'||layout==='lavagna'){
@@ -645,7 +653,7 @@ async function resultStoryBlob(x,options={}){
     const paper='#f3efe6',ink='#151515',PG={...P,text:ink,background:paper};ctx.fillStyle=paper;ctx.fillRect(0,0,W,H);
     ctx.fillStyle='rgba(0,0,0,.035)';for(let i=0;i<2600;i++){ctx.fillRect((i*733)%W,(i*389)%H,2,2)}
     ctx.textAlign='center';ctx.fillStyle=ink;ctx.font='700 30px Oswald, sans-serif';if('letterSpacing' in ctx)ctx.letterSpacing='12px';ctx.fillText('EDIZIONE STRAORDINARIA',W/2,110);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
-    const mast=(team.name||'La nostra squadra').toUpperCase();ctx.font=`700 ${fitFormationName(ctx,mast,960,92,44)}px Oswald, sans-serif`;ctx.fillText(mast,W/2,215);
+    const mast=(isInh(x)?'Partitella':team.name||'La nostra squadra').toUpperCase();ctx.font=`700 ${fitFormationName(ctx,mast,960,92,44)}px Oswald, sans-serif`;ctx.fillText(mast,W/2,215);
     ctx.fillRect(60,245,960,8);ctx.fillRect(60,262,960,3);
     ctx.font='500 28px Oswald, sans-serif';ctx.fillText(reportFit(ctx,[dt(x.date).f,kick,matchPlace(x)].filter(Boolean).join('   ·   ').toUpperCase(),940),W/2,305);ctx.fillRect(60,325,960,3);
     const head=R.played?(R.gf>R.ga?'VITTORIA!':R.gf<R.ga?'SCONFITTA':'PAREGGIO'):'SI GIOCA!';ctx.fillStyle=R.played&&R.gf>R.ga?P.accent:ink;
@@ -1023,7 +1031,7 @@ function sync(){let w=document.getElementById('fpw');const q=which(),x=q&&S.matc
   if(!x){if(w){w.hidden=true;w.innerHTML='';w.dataset.h=''}return}
   const [body,foot,es,T,lg,a,b]=html(x,q.mgr);const ph=[x.tourn,typeof matchPhase==='function'?matchPhase(x):''].filter(Boolean).join(' · ');
   const h=`<div class="fph"><div class="fpt"><span style="flex:none;width:44px"></span><span>Fine partita${ph?' · '+esc(ph):''}</span><button class="fpx" onclick="fpClose()" aria-label="Chiudi">×</button></div>
-  <div class="fpv"><div>${lg(T.logo,T.name)}<b>${esc(T.name||'Noi')}</b></div><span class="fps">${a} – ${b}</span><div>${lg(x.oppLogo,x.opp)}<b>${esc(x.opp||'')}</b></div></div><span class="fpe ${es[0]}">${es[1]}</span>${(p=>p?`<div class="fpk" style="margin-top:6px;color:inherit;opacity:.9">Rigori ${p.h} – ${p.a}</div>`:'')(typeof pensOf==='function'&&pensOf(x))}</div>
+  <div class="fpv"><div>${isInh(x)?sideLogo('a','crest sm'):lg(T.logo,T.name)}<b>${esc(isInh(x)?'Squadra A':T.name||'Noi')}</b></div><span class="fps">${a} – ${b}</span><div>${isInh(x)?sideLogo('b','crest sm'):lg(x.oppLogo,x.opp)}<b>${esc(isInh(x)?'Squadra B':x.opp||'')}</b></div></div><span class="fpe ${es[0]}">${es[1]}</span>${(p=>p?`<div class="fpk" style="margin-top:6px;color:inherit;opacity:.9">Rigori ${p.h} – ${p.a}</div>`:'')(typeof pensOf==='function'&&pensOf(x))}</div>
   <div class="fpb">${body}</div><div class="fpf">${foot}</div>`;
   if(!w){w=document.createElement('div');w.id='fpw';w.setAttribute('role','dialog');w.setAttribute('aria-label','Fine partita');document.body.append(w)}
   if(w.dataset.h!==h){const sc=(w.querySelector('.fpb')||{}).scrollTop||0;w.innerHTML=h;w.dataset.h=h;const nb=w.querySelector('.fpb');if(nb)nb.scrollTop=sc}w.hidden=false}
