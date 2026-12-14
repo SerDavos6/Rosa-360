@@ -26,8 +26,8 @@ function oppVis(pre){const h=kindInh(pre);document.querySelectorAll((pre==='m'?'
 function sideSet(btn,s){const r=btn.closest('.sdr');if(!r)return;r.dataset.s=s;r.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));if(typeof markDirty==='function')markDirty()}
 function sideRead(){const o={};document.querySelectorAll('.sdr[data-s]').forEach(r=>{if(r.dataset.s==='a'||r.dataset.s==='b')o[r.dataset.id]=r.dataset.s});return o}
 const isInh=x=>!!(x&&x.inh&&!x.tourn);
-// logo della squadra A o B nelle partitelle: lettera su colore diverso (A colore squadra, B chiaro)
-const sideLogo=(s,cls)=>`<span class="${cls||''} sdlg sd-${s}" aria-label="Squadra ${s.toUpperCase()}">${s.toUpperCase()}</span>`;
+// partitelle: la Squadra A usa il logo della squadra com'è, la Squadra B lo stesso logo su sfondo scuro
+const darkB=h=>String(h).replace(/class="/,'class="sdk ');
 // divide i presenti della partitella: 'r' a caso, 'e' equilibrate per overall (a serpentina)
 function sideAuto(k){const rows=[...document.querySelectorAll('.sdr[data-id]')];if(!rows.length)return;
   const ov=id=>{const m=(S.members||[]).find(y=>y.id===id);return m&&m.role==='giocatore'&&typeof ovr==='function'?ovr(m):60};
@@ -1031,7 +1031,7 @@ function sync(){let w=document.getElementById('fpw');const q=which(),x=q&&S.matc
   if(!x){if(w){w.hidden=true;w.innerHTML='';w.dataset.h=''}return}
   const [body,foot,es,T,lg,a,b]=html(x,q.mgr);const ph=[x.tourn,typeof matchPhase==='function'?matchPhase(x):''].filter(Boolean).join(' · ');
   const h=`<div class="fph"><div class="fpt"><span style="flex:none;width:44px"></span><span>Fine partita${ph?' · '+esc(ph):''}</span><button class="fpx" onclick="fpClose()" aria-label="Chiudi">×</button></div>
-  <div class="fpv"><div>${isInh(x)?sideLogo('a','crest sm'):lg(T.logo,T.name)}<b>${esc(isInh(x)?'Squadra A':T.name||'Noi')}</b></div><span class="fps">${a} – ${b}</span><div>${isInh(x)?sideLogo('b','crest sm'):lg(x.oppLogo,x.opp)}<b>${esc(isInh(x)?'Squadra B':x.opp||'')}</b></div></div><span class="fpe ${es[0]}">${es[1]}</span>${(p=>p?`<div class="fpk" style="margin-top:6px;color:inherit;opacity:.9">Rigori ${p.h} – ${p.a}</div>`:'')(typeof pensOf==='function'&&pensOf(x))}</div>
+  <div class="fpv"><div>${lg(T.logo,T.name)}<b>${esc(isInh(x)?'Squadra A':T.name||'Noi')}</b></div><span class="fps">${a} – ${b}</span><div>${isInh(x)?darkB(lg(T.logo,T.name)):lg(x.oppLogo,x.opp)}<b>${esc(isInh(x)?'Squadra B':x.opp||'')}</b></div></div><span class="fpe ${es[0]}">${es[1]}</span>${(p=>p?`<div class="fpk" style="margin-top:6px;color:inherit;opacity:.9">Rigori ${p.h} – ${p.a}</div>`:'')(typeof pensOf==='function'&&pensOf(x))}</div>
   <div class="fpb">${body}</div><div class="fpf">${foot}</div>`;
   if(!w){w=document.createElement('div');w.id='fpw';w.setAttribute('role','dialog');w.setAttribute('aria-label','Fine partita');document.body.append(w)}
   if(w.dataset.h!==h){const sc=(w.querySelector('.fpb')||{}).scrollTop||0;w.innerHTML=h;w.dataset.h=h;const nb=w.querySelector('.fpb');if(nb)nb.scrollTop=sc}w.hidden=false}
