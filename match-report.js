@@ -26,8 +26,9 @@ function oppVis(pre){const h=kindInh(pre);document.querySelectorAll((pre==='m'?'
 function sideSet(btn,s){const r=btn.closest('.sdr');if(!r)return;r.dataset.s=s;r.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));if(typeof markDirty==='function')markDirty()}
 function sideRead(){const o={};document.querySelectorAll('.sdr[data-s]').forEach(r=>{if(r.dataset.s==='a'||r.dataset.s==='b')o[r.dataset.id]=r.dataset.s});return o}
 const isInh=x=>!!(x&&x.inh&&!x.tourn);
-// partitelle: la Squadra A usa il logo della squadra com'è, la Squadra B lo stesso logo su sfondo scuro
-const darkB=h=>String(h).replace(/class="/,'class="sdk ');
+// partitelle: le due squadre sono i Chiari e gli Scuri, con una casacca chiara e una scura al posto del logo
+const SDN={a:'Chiari',b:'Scuri'};
+const shirt=(s,cls)=>`<span class="${cls||''} shirt sh-${s}" aria-label="${SDN[s]}"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 6l-14 7-6 15 10 4 3-6v34h34V26l3 6 10-4-6-15-14-7c-1 5-5 8-10 8s-9-3-10-8z" stroke-width="3" stroke-linejoin="round"/></svg></span>`;
 // ---------- Cronaca semplice delle partitelle (niente timer né diretta) ----------
 // Ogni gol: squadra (a/b), marcatore e assist facoltativo. Si salva subito in x.pev e aggiorna gol, assist e risultato.
 function pcrSideOf(x,id){return (x.side||{})[id]||''}
@@ -35,11 +36,11 @@ function pcrPlayers(x,s){const ps=(x.present||[]).map(i=>mbr(x,i)).filter(m=>m&&
 function pcrHtml(x,mgr){const ev=x.pev||[],nm=id=>{const m=mbr(x,id);return m?esc(m.nick):'?'};
   const cell=(e,i)=>`<div class="lvn"><span>${ic('ball')}</span><span><b>${e.p?nm(e.p):'Gol'}</b></span></div>${e.a?`<div class="lvn as"><span>${ic('assist')}</span><span>${nm(e.a)}</span></div>`:''}${mgr?`<button class="s pcrx" onclick="pcrDel('${x.id}',${i})" aria-label="Elimina gol">×</button>`:''}`;
   const rows=ev.map((e,i)=>`<li class="lve"><div class="lvc l">${e.s==='a'?cell(e,i):''}</div><span class="lvm">•</span><div class="lvc r">${e.s==='b'?cell(e,i):''}</div></li>`).reverse().join('');
-  const btns=mgr?((x.present||[]).length?`<div class="lvact lvbig"><button class="p" onclick="pcrGoal('${x.id}','a')">${ic('plus')} Gol Squadra A</button><button class="p" onclick="pcrGoal('${x.id}','b')">${ic('plus')} Gol Squadra B</button></div>`:'<p class="mu">Segna prima i presenti nella scheda Info, dividili in A e B e salva: poi qui aggiungi i gol con un tocco.</p>'):'';
-  return `${btns}<div class="card live lvcr"><b class="hd">Cronaca</b>${ev.length?`<div class="lvt"><div class="lvc l">Squadra A</div><span class="lvm"></span><div class="lvc r">Squadra B</div></div><ol class="lvlog">${rows}</ol>`:'<p class="mu" style="margin:8px 0 0">Ancora nessun gol. Ogni gol si salva subito, non serve premere Salva.</p>'}</div>`}
+  const btns=mgr?((x.present||[]).length?`<div class="lvact lvbig"><button class="p" onclick="pcrGoal('${x.id}','a')">${ic('plus')} Gol Chiari</button><button class="p" onclick="pcrGoal('${x.id}','b')">${ic('plus')} Gol Scuri</button></div>`:'<p class="mu">Segna prima i presenti nella scheda Info, dividili in Chiari e Scuri e salva: poi qui aggiungi i gol con un tocco.</p>'):'';
+  return `${btns}<div class="card live lvcr"><b class="hd">Cronaca</b>${ev.length?`<div class="lvt"><div class="lvc l">Chiari</div><span class="lvm"></span><div class="lvc r">Scuri</div></div><ol class="lvlog">${rows}</ol>`:'<p class="mu" style="margin:8px 0 0">Ancora nessun gol. Ogni gol si salva subito, non serve premere Salva.</p>'}</div>`}
 window.pcrGoal=function(id,s){const x=S.matches.find(m=>m.id===id);if(!x)return;const ps=pcrPlayers(x,s);
   const b=m=>`<button class="pcrp" onclick="pcrAst('${id}','${s}','${m.id}')">${typeof avOf==='function'?avOf(m,'sav'):''}<span>${esc(m.nick)}</span></button>`;
-  sheet(`<h2 style="margin-top:0">Gol Squadra ${s.toUpperCase()}: chi ha segnato?</h2><div class="pcrg">${ps.map(b).join('')}</div><button class="s" style="width:100%;margin-top:10px" onclick="pcrSave('${id}','${s}','','')">Non so chi</button>`)};
+  sheet(`<h2 style="margin-top:0">Gol dei ${SDN[s]}: chi ha segnato?</h2><div class="pcrg">${ps.map(b).join('')}</div><button class="s" style="width:100%;margin-top:10px" onclick="pcrSave('${id}','${s}','','')">Non so chi</button>`)};
 window.pcrAst=function(id,s,p){const x=S.matches.find(m=>m.id===id);if(!x)return;const ps=pcrPlayers(x,s).filter(m=>m.id!==p);
   const b=m=>`<button class="pcrp" onclick="pcrSave('${id}','${s}','${p}','${m.id}')">${typeof avOf==='function'?avOf(m,'sav'):''}<span>${esc(m.nick)}</span></button>`;
   sheet(`<h2 style="margin-top:0">Assist?</h2><div class="pcrg">${ps.map(b).join('')}</div><button class="p" style="width:100%;margin-top:10px" onclick="pcrSave('${id}','${s}','${p}','')">Nessun assist</button>`)};
@@ -505,12 +506,12 @@ function resultData(x){
   const st=x.stats||{},mem=id=>{const m=mbr(x,id);return m&&m.tid===x.tid&&m.role==='giocatore'?m:undefined};
   const all=Object.keys(st).map(id=>({m:mem(id),g:+st[id].g||0,a:+st[id].a||0,y:+st[id].y||0,r:+st[id].r||0})).filter(e=>e.m);
   const present=(x.present||[]).map(mem).filter(Boolean),b=typeof mvp==='function'?mvp(x):null;
-  if(isInh(x)){const sd=x.side||{};all.forEach(e=>{const s=sd[e.m.id];if(s)e.m={...e.m,nick:e.m.nick+' ('+s.toUpperCase()+')'}})}
+  if(isInh(x)){const sd=x.side||{};all.forEach(e=>{const s=sd[e.m.id];if(s)e.m={...e.m,nick:e.m.nick+' ('+SDN[s]+')'}})}
   return {inh:isInh(x),cards:{y:all.filter(e=>e.y>0).map(e=>e.m.nick+(e.y>1?' ×'+e.y:'')),r:all.filter(e=>e.r>0).map(e=>e.m.nick+(e.r>1?' ×'+e.r:''))},gf:+x.gf||0,ga:+x.ga||0,played:!!x.played,present,
     scorers:all.filter(e=>e.g>0).sort((p,q)=>q.g-p.g||q.a-p.a),assists:all.filter(e=>e.a>0&&!e.g).sort((p,q)=>q.a-p.a),
     keeper:present.filter(m=>(+(st[m.id]||{}).gs||0)+(+(st[m.id]||{}).ps||0)>0).sort((p,q)=>(+st[q.id].gs||0)+(+st[q.id].ps||0)-(+st[p.id].gs||0)-(+st[p.id].ps||0))[0]||present.find(m=>m.pos==='P')||null,mvp:b&&b.m&&b.m.role==='giocatore'?b.m:null};
 }
-function resultOutcome(R){if(R.inh&&R.played)return R.gf===R.ga?{label:'PAREGGIO',color:'#f5c518',foot:'Bella partitella'}:{label:'VINCE LA '+(R.gf>R.ga?'A':'B'),color:'#2fbf71',foot:'Bella partitella'};return !R.played?{label:'DA GIOCARE',color:'#8b95a3',foot:'Forza ragazzi'}:R.gf>R.ga?{label:'VITTORIA',color:'#2fbf71',foot:'Che squadra!'}:R.gf<R.ga?{label:'SCONFITTA',color:'#e5484d',foot:'Ci rifaremo'}:{label:'PAREGGIO',color:'#f5c518',foot:'Si va avanti'}}
+function resultOutcome(R){if(R.inh&&R.played)return R.gf===R.ga?{label:'PAREGGIO',color:'#f5c518',foot:'Bella partitella'}:{label:R.gf>R.ga?'VINCONO I CHIARI':'VINCONO GLI SCURI',color:'#2fbf71',foot:'Bella partitella'};return !R.played?{label:'DA GIOCARE',color:'#8b95a3',foot:'Forza ragazzi'}:R.gf>R.ga?{label:'VITTORIA',color:'#2fbf71',foot:'Che squadra!'}:R.gf<R.ga?{label:'SCONFITTA',color:'#e5484d',foot:'Ci rifaremo'}:{label:'PAREGGIO',color:'#f5c518',foot:'Si va avanti'}}
 function resultFigures(R){
   const f=[];if(!R.played)return f;const star=!!R.mvp&&!!R.keeper&&R.mvp.id===R.keeper.id;
   if(R.keeper)f.push({m:R.keeper,keeper:true,star,role:(star?'MVP · ':'')+(R.ga===0?'PORTA INVIOLATA':R.ga+(R.ga===1?' GOL SUBITO':' GOL SUBITI'))});
@@ -631,9 +632,9 @@ function resultPresent(ctx,R,P,top){
   resultLabel(ctx,'PRESENTI · '+R.present.length,top,P.text);ctx.font='500 28px Oswald, sans-serif';ctx.fillStyle=P.text;ctx.globalAlpha=.8;ctx.textAlign='center';
   const ls=wrapReport(ctx,names,900).slice(0,3);ls.forEach((l,i)=>ctx.fillText(l,540,top+44+i*40));ctx.globalAlpha=1;return top+44+ls.length*40;
 }
-async function resultStoryBlob(x,options={}){if(isInh(x))x={...x,opp:'Squadra B',oppLogo:''};
+async function resultStoryBlob(x,options={}){if(isInh(x))x={...x,opp:'Scuri',oppLogo:''};
   if(document.fonts){await Promise.all([document.fonts.load('700 150px Oswald'),document.fonts.load('500 30px Oswald'),ensureCaveat()]).catch(()=>{});await document.fonts.ready;}
-  const team=(t=>isInh(x)?{...t,name:'Squadra A',logo:''}:t)(reportLines(x).team),W=1080,H=1920,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=W;canvas.height=H;
+  const team=(t=>isInh(x)?{...t,name:'Chiari',logo:''}:t)(reportLines(x).team),W=1080,H=1920,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=W;canvas.height=H;
   const P=options.palette||formationDefaults(team,await reportPalette(team)),layout=options.layout||'campo',R=resultData(x),O=resultOutcome(R),bg=P.background;
   const logos=await Promise.all([reportLogo(team.logo),reportLogo(x.oppLogo)]),kick=kindLbl(x).toUpperCase().slice(0,28);
   const empty=R.played?(R.gf>0?'MARCATORI NON REGISTRATI':'NESSUN GOL A REFERTO'):'PARTITA DA GIOCARE',pres=top=>options.full?resultPresent(ctx,R,P,top):top;
@@ -1056,7 +1057,7 @@ function sync(){let w=document.getElementById('fpw');const q=which(),x=q&&S.matc
   if(!x){if(w){w.hidden=true;w.innerHTML='';w.dataset.h=''}return}
   const [body,foot,es,T,lg,a,b]=html(x,q.mgr);const ph=[x.tourn,typeof matchPhase==='function'?matchPhase(x):''].filter(Boolean).join(' · ');
   const h=`<div class="fph"><div class="fpt"><span style="flex:none;width:44px"></span><span>Fine partita${ph?' · '+esc(ph):''}</span><button class="fpx" onclick="fpClose()" aria-label="Chiudi">×</button></div>
-  <div class="fpv"><div>${lg(T.logo,T.name)}<b>${esc(isInh(x)?'Squadra A':T.name||'Noi')}</b></div><span class="fps">${a} – ${b}</span><div>${isInh(x)?darkB(lg(T.logo,T.name)):lg(x.oppLogo,x.opp)}<b>${esc(isInh(x)?'Squadra B':x.opp||'')}</b></div></div><span class="fpe ${es[0]}">${es[1]}</span>${(p=>p?`<div class="fpk" style="margin-top:6px;color:inherit;opacity:.9">Rigori ${p.h} – ${p.a}</div>`:'')(typeof pensOf==='function'&&pensOf(x))}</div>
+  <div class="fpv"><div>${isInh(x)?shirt('a','fpl'):lg(T.logo,T.name)}<b>${esc(isInh(x)?SDN.a:T.name||'Noi')}</b></div><span class="fps">${a} – ${b}</span><div>${isInh(x)?shirt('b','fpl'):lg(x.oppLogo,x.opp)}<b>${esc(isInh(x)?SDN.b:x.opp||'')}</b></div></div><span class="fpe ${es[0]}">${es[1]}</span>${(p=>p?`<div class="fpk" style="margin-top:6px;color:inherit;opacity:.9">Rigori ${p.h} – ${p.a}</div>`:'')(typeof pensOf==='function'&&pensOf(x))}</div>
   <div class="fpb">${body}</div><div class="fpf">${foot}</div>`;
   if(!w){w=document.createElement('div');w.id='fpw';w.setAttribute('role','dialog');w.setAttribute('aria-label','Fine partita');document.body.append(w)}
   if(w.dataset.h!==h){const sc=(w.querySelector('.fpb')||{}).scrollTop||0;w.innerHTML=h;w.dataset.h=h;const nb=w.querySelector('.fpb');if(nb)nb.scrollTop=sc}w.hidden=false}
