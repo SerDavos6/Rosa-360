@@ -8,7 +8,7 @@ W0.teamIni=iniOf;   // iniziali di una squadra senza logo (scheda partita)
 // logo di una squadra nello stile delle partite in Home (cerchio grigio chiaro, logo tondo o iniziali)
 W0.logoDot=(src,name,cls)=>{src=safeSrc(src);return src?`<img loading="lazy" decoding="async" class="hm-lg ${cls||''}" src="${src}" alt="">`:`<span class="hm-lg ${cls||''}">${iniOf(name)}</span>`};
 const avOf=(m,c)=>m&&m.photo?`<span class="${c}"><img loading="lazy" decoding="async" src="${safeSrc(m.photo)}" alt=""></span>`:`<span class="${c}">${iniOf(m&&m.nick)}</span>`;
-const res=x=>x.gf>x.ga?'v':x.gf<x.ga?'p':((typeof pensRes==='function'&&pensRes(x))||'n');
+const res=x=>isInh(x)?'n':x.gf>x.ga?'v':x.gf<x.ga?'p':((typeof pensRes==='function'&&pensRes(x))||'n');
 const seasonTxt=()=>{try{const s=activeSeason();return s==='all'?'Tutte le stagioni':'Stagione '+s}catch(e){return ''}};
 
 // ---------- HOME ----------
@@ -20,7 +20,7 @@ W0.homeTab=function(t,mgr){
   const up=all.filter(x=>!x.played&&x.date>=ds).sort((a,b)=>a.date<b.date?-1:1).slice(1);
   const pl=ms.filter(x=>x.played).sort((a,b)=>a.date<b.date?1:-1);
   const row=x=>{const d=dt(x.date),k=x.played?res(x):'';
-    return `<button class="hm-row" onclick="S.mid='${x.id}';render()"><span class="hm-d"><b>${d.d}</b>${d.m}</span>${crest(x.oppLogo,iniOf(x.opp),'hm-lg')}<span class="hm-t"><b>${esc(x.opp)}</b><span>${esc([x.tourn||'Amichevole',matchPhase(x)].filter(Boolean).join(' · '))}</span></span>${x.played?`<span class="hm-s ${k}">${esc(x.gf)}–${esc(x.ga)}${(p=>p?`<small>rig. ${p.h}–${p.a}</small>`:'')(typeof pensOf==='function'&&pensOf(x))}</span>`:`<span class="hm-u">${esc(matchDetail(x).time||'Da giocare')}</span>`}</button>`};
+    return `<button class="hm-row" onclick="S.mid='${x.id}';render()"><span class="hm-d"><b>${d.d}</b>${d.m}</span>${crest(x.oppLogo,iniOf(x.opp),'hm-lg')}<span class="hm-t"><b>${esc(x.opp)}</b><span>${esc([kindLbl(x),matchPhase(x)].filter(Boolean).join(' · '))}</span></span>${x.played?`<span class="hm-s ${k}">${esc(x.gf)}–${esc(x.ga)}${(p=>p?`<small>rig. ${p.h}–${p.a}</small>`:'')(typeof pensOf==='function'&&pensOf(x))}</span>`:`<span class="hm-u">${esc(matchDetail(x).time||'Da giocare')}</span>`}</button>`};
   const fm=pl.filter(x=>!isInh(x)).slice(0,5).reverse().map(x=>`<i class="rb ${res(x)}">${res(x).toUpperCase()}</i>`).join('');
   const shown=S.allM?pl:pl.slice(0,5);
   return `${form}${nextMatch(all)}${typeof torneoHome==='function'?torneoHome():''}

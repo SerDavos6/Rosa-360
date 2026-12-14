@@ -3,7 +3,9 @@ const matchDetail=x=>({location:x.location||'',time:x.time||'',field:x.field||''
 // Giornata o fase della partita (campi ph, dn, phx): "G" = giornata con numero; le altre sono fasi finali, con un dettaglio facoltativo (es. Gold).
 const PHASES={G:'Giornata',S:'Sedicesimi',O:'Ottavi',Q:'Quarti',F2:'Semifinale',F:'Finale',A:'Altra fase'};
 const matchPhase=x=>{const p=x&&x.ph;if(!PHASES[p])return'';if(p==='G')return x.dn?'Giornata '+x.dn:'';return (p==='A'?'':PHASES[p]+(x.phx?' ':''))+(x.phx||(p==='A'?PHASES.A:''))};
-const matchComp=x=>[x.tourn||'Amichevole',matchPhase(x)].filter(Boolean).join(' · ');
+// etichetta del tipo di partita (partitella tra di noi = due squadre interne A e B, senza avversario)
+const kindLbl=x=>x.tourn||(x&&x.inh?'Partitella tra di noi':'Amichevole');
+const matchComp=x=>[kindLbl(x),matchPhase(x)].filter(Boolean).join(' · ');
 function phaseFields(pre,x,dis){const p=PHASES[x&&x.ph]?x.ph:'',d=dis?'disabled':'';
   return `<div class="row"><div><label for="${pre}ph">Giornata / fase</label><select id="${pre}ph" ${d} onchange="phaseSync('${pre}')"><option value="">Nessuna</option>${Object.keys(PHASES).map(k=>`<option value="${k}" ${p===k?'selected':''}>${PHASES[k]}</option>`).join('')}</select></div>
   <div id="${pre}pdw" style="display:${p==='G'?'block':'none'}"><label for="${pre}dn">Numero giornata</label><input id="${pre}dn" type="number" min="1" max="99" inputmode="numeric" value="${esc((x&&x.dn)||'')}" ${d}></div>
