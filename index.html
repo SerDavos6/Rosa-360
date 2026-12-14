@@ -592,7 +592,7 @@ const editOn=()=>canManage()&&!!S.edit;
 function setEdit(on){S.edit=!!on;try{localStorage.setItem("edit",on?"1":"0")}catch(e){}}
 // il ridisegno parte dopo il tocco: se avvenisse durante, il tocco "scivolerebbe" sull'elemento che prende il posto del tasto (es. la prossima partita)
 function toggleEdit(e){if(e&&e.stopPropagation)e.stopPropagation();setEdit(!S.edit);if(!S.edit)S.nm=false;setTimeout(render,0);toast(S.edit?"Modifica attiva: ora vedi i comandi per inserire e correggere.":"Modifica spenta: vedi l’app come i giocatori.")}
-function liveStart(id){setEdit(true);if(S.tab!=="home"&&S.tab!=="cal")S.tab="home";S.mid=id;setTimeout(render,0)}   // la diretta si apre anche dalla scheda Io
+function liveStart(id){if(isInh(S.matches.find(m=>m.id===id))){S.mt="info";S.mid=id;setTimeout(render,0);return}setEdit(true);if(S.tab!=="home"&&S.tab!=="cal")S.tab="home";S.mid=id;setTimeout(render,0)}   // la diretta si apre anche dalla scheda Io
 const isDir=()=>{const m=myMember();return !!m&&(m.role==="dirigente"||!!m.captain||!!m.admin)};
 
 const plain=h=>`<div class="view plain"><div class="pg">${h}</div></div>`;
@@ -896,7 +896,7 @@ function nextMatch(ms){
   const ph=[matchPhase(x)||x.tourn,when].filter(Boolean).join(" · ");
   const play='<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg>';
   // dirigente: avvia la diretta · giocatore: conferma la presenza · tifoso: apre la partita
-  const live=`<button class="rn-go" onclick="event.stopPropagation();liveStart('${x.id}')">${play} Avvia la diretta</button>`,
+  const live=isInh(x)?`<button class="rn-go" onclick="event.stopPropagation();S.mt='info';S.mid='${x.id}';render()">Apri la partitella</button>`:`<button class="rn-go" onclick="event.stopPropagation();liveStart('${x.id}')">${play} Avvia la diretta</button>`,
     pres=me&&me.role==="giocatore"?`<button class="rn-go${isIn?" on":""}" onclick="event.stopPropagation();myPresence('${x.id}','${me.id}',${!isIn})">${isIn?"✓ Ci sono":"Ci sei?"}</button>`:"";
   const btn=mgr?(pres?`<div class="rn-two">${pres}${live}</div>`:live)
     :pres||`<button class="rn-go" onclick="event.stopPropagation();S.mid='${x.id}';render()">Vai alla partita</button>`;
@@ -1041,7 +1041,7 @@ function matchParts(x,mgr){
   const LBL={g:["Gol",ic("ball")],a:["Assist",ic("assist")],og:["Autogol",ic("og")],y:["Giallo",ic("card","y")],r:["Rosso",ic("card","r")],gs:["Subiti",ic("glove")],ps:["Rig. parati",ic("glove")]};
   const cellE=(m,s,k)=>{const id="s_"+m.id+"_"+k;return `<div class="stp"><span class="mu">${LBL[k][1]} ${LBL[k][0]}</span><div><button type="button" onclick="stp('${id}',-1)" aria-label="Meno ${LBL[k][0]}">−</button><input type="number" inputmode="numeric" min="0" id="${id}" value="${s[k]||0}"><button type="button" onclick="stp('${id}',1)" aria-label="Più ${LBL[k][0]}">+</button></div></div>`};
   const rows=rs.some(m=>pr.includes(m.id)&&m.role==="giocatore");
-  const T=S.teams.find(t=>t.id===x.tid)||{},md=matchDetail(x),tab=S.mt||(mgr&&!x.played?"live":"info");
+  const T=S.teams.find(t=>t.id===x.tid)||{},md=matchDetail(x),tab=(t=>t==="live"&&isInh(x)?"info":t)(S.mt||(mgr&&!x.played?"live":"info"));
   const showScore=x.played||(+x.gf||0)+(+x.ga||0)>0||(x.events||[]).length>0;
   const panel=(k,h)=>`<div class="mp" data-k="${k}" style="display:${tab===k?"block":"none"}">${h}</div>`;
 
@@ -1110,14 +1110,16 @@ function matchParts(x,mgr){
   const st=mgr?(rows?rowsM:'<p class="mu">Segna le presenze (scheda Info) e salva per inserire le statistiche.</p>'):(!x.played&&!showScore&&!(x.clock&&(x.clock.since||+x.clock.base))?'<p class="mu" style="white-space:normal">La partita non è ancora iniziata: le statistiche compaiono quando parte la diretta.</p>':rowsP||'<p class="mu">Nessun evento registrato in questa partita.</p>');
   const head=`<header class="bar mbar"><div class="mtop"><button class="ib" style="border:0" onclick="matchBack()" aria-label="Indietro">${ic("back")}</button><div class="mmeta">${esc(matchComp(x))}</div><button class="ib" style="border:0" onclick="previewMatch('${x.id}')" aria-label="Condividi risultato">${ic("share")}</button></div>
   <div class="mscore"><div class="tm">${crest(T.logo,typeof teamIni==="function"?teamIni(T.name):ic("ball"),"sm mlg")}<span>${esc(T.name||"")}</span></div><div class="mmid"><div class="sc2${lvNow()-(LIVE.popAt||0)<900?" pop":""}">${showScore?esc(x.gf)+" – "+esc(x.ga):"vs"}</div>${x.played?(r=>`<span class="mres ${r}">${r==="v"?"VITTORIA":r==="p"?"SCONFITTA":"PAREGGIO"}${typeof pensRes==="function"&&pensRes(x)?" AI RIGORI":""}</span>`)(+x.gf>+x.ga?"v":+x.gf<+x.ga?"p":(typeof pensRes==="function"&&pensRes(x))||"n"):liveClockHead(x,mgr)}${(p=>p?`<span class="mres pk">Rigori ${p.h} – ${p.a}</span>`:"")(typeof pensOf==="function"&&pensOf(x))}</div><div class="tm">${crest(x.oppLogo,typeof teamIni==="function"?teamIni(x.opp):ic("shield"),"sm mlg")}<span>${esc(x.opp)}</span></div></div>
-  <div class="mtabs">${[["info","Info"],["live","In diretta"],["stats","Statistiche"]].map(([k,n])=>`<button class="${tab===k?"on":""}" data-k="${k}" onclick="mTab('${k}')">${n}</button>`).join("")}</div></header>`;
-  const foot=(mgr?liveDockHtml(x,tab):"")+(mgr?`<div class="sbar" id="sbar" hidden><span>Modifiche non salvate</span><button class="p" onclick="saveMatch('${x.id}')">Salva</button></div>`:"");
+  <div class="mtabs">${[["info","Info"],...(isInh(x)?[]:[["live","In diretta"]]),["stats","Statistiche"]].map(([k,n])=>`<button class="${tab===k?"on":""}" data-k="${k}" onclick="mTab('${k}')">${n}</button>`).join("")}</div></header>`;
+  const foot=(mgr&&!isInh(x)?liveDockHtml(x,tab):"")+(mgr?`<div class="sbar" id="sbar" hidden><span>Modifiche non salvate</span><button class="p" onclick="saveMatch('${x.id}')">Salva</button></div>`:"");
   return {head,body:panel("info",info)+panel("live",live)+panel("stats",st),foot}}
 // Statistiche inserite a mano: ogni gol di un giocatore aggiorna "Gol nostri", ogni autogol aggiorna "Gol avversari" (come nella diretta).
 // Si aggiunge solo la differenza, così un risultato già scritto a mano (es. gol con marcatore non registrato) non viene azzerato.
 function scoreSync(e){
   const mt=e&&e.id&&/^s_.+_(g|og)$/.exec(e.id);if(!mt)return;
-  const tgt=$(mt[1]==="g"?"gf":"ga");if(!tgt||tgt.disabled)return;
+  // partitella: i gol di chi è nella squadra B vanno a B (e i suoi autogol ad A)
+  const pid=e.id.slice(2,-(mt[1].length+1)),sr=document.querySelector('.sdr[data-id="'+pid+'"]'),inB=!!(sr&&sr.dataset.s==="b");
+  const tgt=$((mt[1]==="g")!==inB?"gf":"ga");if(!tgt||tgt.disabled)return;
   const prev=e.dataset.p!==undefined?+e.dataset.p:(+e.defaultValue||0),cur=Math.max(0,+e.value||0);
   e.dataset.p=cur;tgt.value=Math.max(0,(+tgt.value||0)+cur-prev)}
 function stp(id,d){const e=$(id);if(!e||e.disabled)return;e.value=Math.max(0,(+e.value||0)+d);scoreSync(e);markDirty()}
