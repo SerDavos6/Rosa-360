@@ -58,8 +58,8 @@ function confetti(){if(confetti.on||matchMedia('(prefers-reduced-motion: reduce)
   (function f(t){const k=t-t0;g.clearRect(0,0,w,h);ps.forEach(p=>{p.vy+=.45;p.vx*=.992;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;g.globalAlpha=Math.max(0,1-k/1800);g.setTransform(Math.cos(p.r),Math.sin(p.r),-Math.sin(p.r),Math.cos(p.r),p.x,p.y);g.fillStyle=p.c;g.fillRect(-p.s/2,-p.s/3,p.s,p.s*.6)});g.setTransform(1,0,0,1,0,0);if(k<1800)requestAnimationFrame(f);else{c.remove();confetti.on=0}})(t0)}
 
 // ===== Storico contro un avversario =====
-function h2hCard(tid,opp,exId,quiet){const k=String(opp||'').trim().toLowerCase();if(!k)return '';
-  const l=S.matches.filter(x=>x.tid===tid&&x.played&&x.id!==exId&&String(x.opp||'').trim().toLowerCase()===k).sort((a,b)=>a.date<b.date?1:-1);
+function h2hCard(tid,opp,exId,quiet){const k=String(opp||'').trim().toLowerCase();if(!k||isInh(S.matches.find(x=>x.id===exId)))return '';
+  const l=S.matches.filter(x=>x.tid===tid&&x.played&&x.id!==exId&&!isInh(x)&&String(x.opp||'').trim().toLowerCase()===k).sort((a,b)=>a.date<b.date?1:-1);
   const lg=(S.matches.find(x=>x.id===exId)||{}).oppLogo||(S.matches.find(x=>x.tid===tid&&x.oppLogo&&String(x.opp||'').trim().toLowerCase()===k)||{}).oppLogo,lsrc=lg&&safeSrc(lg);
   const dot=(c)=>typeof logoDot==='function'?logoDot(lg,opp,c):(lsrc?`<img loading="lazy" decoding="async" class="crest sm" src="${lsrc}" alt="">`:'');
   if(!l.length)return quiet?'':`<div class="card h2n">${dot('big')}<div><b>${esc(opp)}</b><span class="mu">Nessun precedente tra voi</span></div><span class="tag2 on">Prima sfida</span></div>`;
