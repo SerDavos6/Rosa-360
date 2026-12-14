@@ -81,21 +81,23 @@ function addToCalendar(id){const T=S.teams.find(t=>t.id===S.tid)||{},today=new D
 
 // ===== Immagini da condividere: classifica, carta, riepilogo stagione =====
 const seasonLabel=()=>{const a=activeSeason();return a==='all'?'TUTTE LE STAGIONI':String(a)};
-async function shareImage(title,name,draw,layouts,key){
-  let lay=layouts?(()=>{try{const v=localStorage.getItem(key);return layouts.some(l=>l[0]===v)?v:layouts[0][0]}catch(e){return layouts[0][0]}})():null,url=null,ver=0;
-  sheet(`<h2 style="margin-top:0">${title}</h2>${layouts?`<div class="seg seg-wrap" id="si-lay">${layouts.map(([k,n])=>`<button type="button" data-l="${k}" class="${k===lay?"on":""}">${n}</button>`).join("")}</div>`:""}<p class="mu" id="si-st">Generazione immagine…</p><div id="si-img"></div><div class="row" style="margin-top:12px"><button class="p" id="si-sh" disabled>Condividi immagine</button><button id="si-dl" disabled>Scarica PNG</button><button onclick="closeSheet()">Chiudi</button></div>`);
+// fmts=true: scelta Storia (1080×1920) / Post (1080×1350, 4:5, non tagliato nei caroselli Instagram); draw legge l'altezza da ctx.canvas.height
+async function shareImage(title,name,draw,layouts,key,fmts){
+  let lay=layouts?(()=>{try{const v=localStorage.getItem(key);return layouts.some(l=>l[0]===v)?v:layouts[0][0]}catch(e){return layouts[0][0]}})():null,url=null,ver=0,fmt=fmts?(()=>{try{return localStorage.getItem('shareFmt')==='post'?'post':'storia'}catch(e){return 'storia'}})():'storia';
+  sheet(`<h2 style="margin-top:0">${title}</h2>${fmts?`<div class="seg" id="si-fmt" style="margin-bottom:8px">${[['storia','Storia 9:16'],['post','Post / carosello 4:5']].map(([k,n])=>`<button type="button" data-f="${k}" class="${k===fmt?"on":""}">${n}</button>`).join("")}</div>`:""}${layouts?`<div class="seg seg-wrap" id="si-lay">${layouts.map(([k,n])=>`<button type="button" data-l="${k}" class="${k===lay?"on":""}">${n}</button>`).join("")}</div>`:""}<p class="mu" id="si-st">Generazione immagine…</p><div id="si-img"></div><div class="row" style="margin-top:12px"><button class="p" id="si-sh" disabled>Condividi immagine</button><button id="si-dl" disabled>Scarica PNG</button><button onclick="closeSheet()">Chiudi</button></div>`);
   const go=async()=>{const v=++ver;try{
     if(document.fonts){await Promise.all([document.fonts.load('700 100px Oswald'),document.fonts.load('500 30px Oswald'),ensureCaveat()]).catch(()=>{});await document.fonts.ready}
-    const team=S.teams.find(t=>t.id===S.tid)||{},P={...formationDefaults(team,await reportPalette(team)),...(teamShareStyle(team,'result').palette||{})},logo=await reportLogo(team.logo),c=document.createElement('canvas');c.width=1080;c.height=1920;const ctx=c.getContext('2d');
-    ctx.fillStyle=P.background;ctx.fillRect(0,0,1080,1920);const g=ctx.createRadialGradient(540,0,60,540,0,1100);g.addColorStop(0,P.accent);g.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.35;ctx.fillStyle=g;ctx.fillRect(0,0,1080,1920);ctx.globalAlpha=1;
+    const team=S.teams.find(t=>t.id===S.tid)||{},P={...formationDefaults(team,await reportPalette(team)),...(teamShareStyle(team,'result').palette||{})},logo=await reportLogo(team.logo),H=fmt==='post'?1350:1920,c=document.createElement('canvas');c.width=1080;c.height=H;const ctx=c.getContext('2d');
+    ctx.fillStyle=P.background;ctx.fillRect(0,0,1080,H);const g=ctx.createRadialGradient(540,0,60,540,0,1100);g.addColorStop(0,P.accent);g.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.35;ctx.fillStyle=g;ctx.fillRect(0,0,1080,H);ctx.globalAlpha=1;
     await draw(ctx,P,team,logo,lay);
     const blob=await new Promise((r,j)=>c.toBlob(b=>b?r(b):j(),'image/png'));if(v!==ver||!document.getElementById('si-img'))return;
-    if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);const file=new File([blob],name+'.png',{type:'image/png'}),im=new Image();im.src=url;im.alt=title;im.style.cssText='display:block;height:min(55vh,600px);width:auto;max-width:100%;margin:0 auto;border-radius:12px';$('si-img').replaceChildren(im);
-    const can=!!navigator.canShare?.({files:[file]}),u=url,dl=()=>{const a=document.createElement('a');a.href=u;a.download=name+'.png';a.click()};
-    $('si-st').textContent=can?'Immagine pronta: scegli Instagram e poi Storia.':'Immagine pronta. Scarica il PNG e caricalo nella tua storia.';$('si-sh').textContent=can?'Condividi immagine':'Salva immagine';
+    if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);const fn=name+(fmt==='post'?'-post':''),file=new File([blob],fn+'.png',{type:'image/png'}),im=new Image();im.src=url;im.alt=title;im.style.cssText='display:block;height:min(55vh,600px);width:auto;max-width:100%;margin:0 auto;border-radius:12px';$('si-img').replaceChildren(im);
+    const can=!!navigator.canShare?.({files:[file]}),u=url,dl=()=>{const a=document.createElement('a');a.href=u;a.download=fn+'.png';a.click()};
+    $('si-st').textContent=fmt==='post'?(can?'Immagine pronta: scegli Instagram e poi Post (va bene anche nel carosello).':'Immagine pronta. Scarica il PNG e caricalo nel tuo post o carosello.'):can?'Immagine pronta: scegli Instagram e poi Storia.':'Immagine pronta. Scarica il PNG e caricalo nella tua storia.';$('si-sh').textContent=can?'Condividi immagine':'Salva immagine';
     $('si-sh').onclick=async()=>{if(!can)return dl();try{await navigator.share({files:[file],title})}catch(e){if(e.name!=='AbortError')$('si-st').textContent='Condivisione non riuscita. Usa Scarica PNG.'}};$('si-dl').onclick=dl;$('si-sh').disabled=$('si-dl').disabled=false;
   }catch(e){const s=$('si-st');if(s&&v===ver)s.textContent='Impossibile generare l’immagine. Riprova.'}};
   if(layouts)document.querySelectorAll('#si-lay button').forEach(b=>b.onclick=()=>{lay=b.dataset.l;try{localStorage.setItem(key,lay)}catch(e){}document.querySelectorAll('#si-lay button').forEach(x=>x.classList.toggle('on',x===b));$('si-st').textContent='Generazione immagine…';$('si-sh').disabled=$('si-dl').disabled=true;go()});
+  if(fmts)document.querySelectorAll('#si-fmt button').forEach(b=>b.onclick=()=>{fmt=b.dataset.f;try{localStorage.setItem('shareFmt',fmt)}catch(e){}document.querySelectorAll('#si-fmt button').forEach(x=>x.classList.toggle('on',x===b));$('si-st').textContent='Generazione immagine…';$('si-sh').disabled=$('si-dl').disabled=true;go()});
   await go()}
 function statHead(ctx,P,team,logo,kicker,y0=130){const W=1080;if(logo){ctx.save();ctx.beginPath();ctx.arc(W/2,y0+60,60,0,Math.PI*2);ctx.clip();ctx.drawImage(logo,W/2-60,y0,120,120);ctx.restore()}
   let sz=80;const nm=(team.name||'').toUpperCase();ctx.textAlign='center';ctx.fillStyle=P.text;do{sz-=4;ctx.font=`700 ${sz}px Oswald, sans-serif`}while(ctx.measureText(nm).width>900&&sz>36);ctx.fillText(nm,W/2,y0+215);
@@ -174,11 +176,19 @@ function shareRecap(id,tour){const m=S.members.find(x=>x.id===id);if(!m)return;
   const f=tour?(x=>(x.tourn||'Amichevoli')===tour):null,slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   shareImage('Riepilogo di '+m.nick+(tour?' · '+tour:''),(tour?'torneo-'+slug(tour)+'-':'stagione-')+m.nick,async(ctx,P,team,logo)=>{
   const t=stats(m,f),o=ovr(m,f),gm=S.matches.filter(x=>x.tid===m.tid&&x.played&&inSeason(x)&&(!f||f(x))&&(x.present||[]).includes(m.id)),mv=gm.filter(x=>{const b=mvp(x);return b&&b.m.id===m.id}).length,best=gm.map(x=>({x,r:rate((x.stats||{})[m.id]||{})})).sort((a,b)=>b.r-a.r)[0];
-  statHead(ctx,P,team,logo,tour?String(tour).toUpperCase()+(activeSeason()==='all'?'':' · '+seasonLabel()):'LA MIA STAGIONE · '+seasonLabel(),90);await drawAv(ctx,m,540,620,150,P);ctx.textAlign='center';ctx.fillStyle=P.text;ctx.font='700 96px Oswald, sans-serif';ctx.fillText(reportFit(ctx,(m.nick||'').toUpperCase(),900),540,865);
+  const kick=tour?String(tour).toUpperCase()+(activeSeason()==='all'?'':' · '+seasonLabel()):'LA MIA STAGIONE · '+seasonLabel(),tiles=[[o,'OVERALL'],[t.p,'PRESENZE'],[t.g,'GOL'],[t.a,'ASSIST'],[t.p?(t.g/t.p).toFixed(2):'0.00','GOL/PART.'],[mv,'MVP'],[t.y,'GIALLI'],[t.r,'ROSSI'],m.pos==='P'?[t.gs,'SUBITI']:[t.og,'AUTOGOL']],foot=tour&&tour!=='Amichevoli'?'Che torneo!':'Che stagione!';
+  if(ctx.canvas.height<1920){// Post 4:5 (1080×1350): intestazione compatta, foto e nome affiancati, stessa griglia di 9 numeri
+    statHead(ctx,P,team,logo,kick,24);await drawAv(ctx,m,250,470,125,P);
+    const nm=(m.nick||'').toUpperCase();let fs=100;ctx.textAlign='left';ctx.fillStyle=P.text;do{ctx.font=`700 ${fs}px Oswald, sans-serif`;fs-=4}while(ctx.measureText(nm).width>570&&fs>48);ctx.fillText(nm,415,475);
+    ctx.globalAlpha=.8;ctx.font='500 36px Oswald, sans-serif';ctx.fillText(reportFit(ctx,[POS[m.pos],m.num?'#'+m.num:''].filter(Boolean).join(' · ').toUpperCase(),570),417,530);ctx.globalAlpha=1;
+    tiles.forEach((e,i)=>statTile(ctx,P,90+(i%3)*310,640+Math.floor(i/3)*178,280,160,e[0],e[1]));
+    if(best&&gm.length>1){ctx.textAlign='center';ctx.fillStyle=P.text;ctx.globalAlpha=.85;ctx.font='500 32px Oswald, sans-serif';ctx.fillText(reportFit(ctx,'MIGLIOR PARTITA · vs '+String(best.x.opp).toUpperCase()+' '+best.x.gf+'-'+best.x.ga+' · VOTO '+best.r.toFixed(1),900),540,1203);ctx.globalAlpha=1}
+    formationFooter(ctx,P.accent,1288,foot);return}
+  statHead(ctx,P,team,logo,kick,90);await drawAv(ctx,m,540,620,150,P);ctx.textAlign='center';ctx.fillStyle=P.text;ctx.font='700 96px Oswald, sans-serif';ctx.fillText(reportFit(ctx,(m.nick||'').toUpperCase(),900),540,865);
   ctx.globalAlpha=.8;ctx.font='500 38px Oswald, sans-serif';ctx.fillText([POS[m.pos],m.num?'#'+m.num:''].filter(Boolean).join(' · ').toUpperCase(),540,925);ctx.globalAlpha=1;
-  [[o,'OVERALL'],[t.p,'PRESENZE'],[t.g,'GOL'],[t.a,'ASSIST'],[t.p?(t.g/t.p).toFixed(2):'0.00','GOL/PART.'],[mv,'MVP'],[t.y,'GIALLI'],[t.r,'ROSSI'],m.pos==='P'?[t.gs,'SUBITI']:[t.og,'AUTOGOL']].forEach((e,i)=>statTile(ctx,P,90+(i%3)*310,980+Math.floor(i/3)*215,280,185,e[0],e[1]));
+  tiles.forEach((e,i)=>statTile(ctx,P,90+(i%3)*310,980+Math.floor(i/3)*215,280,185,e[0],e[1]));
   if(best&&gm.length>1){ctx.fillStyle=P.text;ctx.globalAlpha=.85;ctx.font='500 34px Oswald, sans-serif';ctx.fillText(reportFit(ctx,'MIGLIOR PARTITA · vs '+String(best.x.opp).toUpperCase()+' '+best.x.gf+'-'+best.x.ga+' · VOTO '+best.r.toFixed(1),900),540,1700);ctx.globalAlpha=1}
-  formationFooter(ctx,P.accent,1838,tour&&tour!=='Amichevoli'?'Che torneo!':'Che stagione!')})}
+  formationFooter(ctx,P.accent,1838,foot)},null,null,true)}
 const shareBtns=m=>`<div class="row" style="margin:12px 0"><button class="s" onclick="shareCard('${m.id}')">${ic('share')} Condividi carta</button><button class="s" onclick="shareRecap('${m.id}')">${ic('trophy')} Riepilogo</button></div>`;
 
 
