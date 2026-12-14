@@ -108,7 +108,7 @@ const MESI=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','ag
 const players=tid=>S.members.filter(m=>m.tid===tid&&m.role==='giocatore');
 const playedAll=tid=>S.matches.filter(x=>x.tid===tid&&x.played).sort((a,b)=>a.date<b.date?-1:1);
 const playedSeason=tid=>playedAll(tid).filter(inSeason);
-const res=x=>{const a=+x.gf||0,b=+x.ga||0;return a>b?'v':a<b?'p':'n'};
+const res=x=>{if(isInh(x))return 'n';const a=+x.gf||0,b=+x.ga||0;return a>b?'v':a<b?'p':'n'};
 const vote=s=>typeof rate==='function'?rate(s||{}):6;
 const av=(m,c)=>m&&m.photo&&safeSrc(m.photo)?`<img loading="lazy" decoding="async" class="rv-av ${c||''}" src="${safeSrc(m.photo)}" alt="">`:`<span class="rv-av ${c||''}">${E(((m&&m.nick)||'?').slice(0,1).toUpperCase())}</span>`;
 const ini=s=>E(String(s||'?').replace(/[^A-Za-z0-9À-ÿ ]/g,'').split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'?');
@@ -222,7 +222,7 @@ function warnHtml(tid){const x=S.matches.filter(m=>m.tid===tid&&!m.played&&m.dat
   const when=days===0?'oggi':days===1?'domani':'tra '+days+' giorni',forW=days>1?'la partita '+when:'la partita di '+when;
   if(!mgrNow())return `<div class="rv-warn">${ic('users')}<div class="rv-mt"><b>${miss===1?'Serve':'Servono'} ancora ${miss} giocator${miss===1?'e':'i'}</b><span class="mu">Per ${forW} ci sono ${ok} conferme su ${min}.</span></div></div>`;
   const wait=pl.filter(m=>!pr.includes(m.id)).length;
-  return `<div class="rv-warn">${ic('users')}<div class="rv-mt"><b>${miss===1?'Manca':'Mancano'} ${miss} giocator${miss===1?'e':'i'} per ${forW}</b><span class="mu">${ok} conferme su ${min} minime${wait?' · '+wait+' non hanno ancora confermato':''}.</span><div class="row"><button class="p" onclick="rvNudge('${x.id}')">Sollecita su WhatsApp</button><button class="s" onclick="rvMin()">Minimo: ${min}</button></div></div></div>`}
+  return `<div class="rv-warn">${ic('users')}<div class="rv-mt"><b>${miss===1?'Manca':'Mancano'} ${miss} giocator${miss===1?'e':'i'} per ${forW}</b><span class="mu">${ok} conferme su ${min} minime${wait?' · '+wait+' non hanno ancora confermato':''}.</span><div class="row"><button class="s" onclick="rvMin()">Minimo: ${min}</button></div></div></div>`}
 window.rvNudge=function(id){const x=S.matches.find(m=>m.id===id);if(!x)return;const pl=players(x.tid),pr=x.present||[],T=S.teams.find(t=>t.id===x.tid)||{},min=+T.minP||7;
   const d=typeof matchDetail==='function'?matchDetail(x):{},wait=pl.filter(m=>!pr.includes(m.id)).map(m=>m.nick).filter(Boolean),ok=pl.filter(m=>pr.includes(m.id)).length;
   const txt=`⚽ ${T.name||'Squadra'} vs ${x.opp} · ${dshort(x.date)}${d.time?' ore '+d.time:''}\nSiamo in ${ok}, ne servono almeno ${min}: mancano ${min-ok}!${wait.length?'\nNon hanno ancora risposto: '+wait.join(', '):''}\nConfermate su Rosa 360 👉 ${location.origin}`;
