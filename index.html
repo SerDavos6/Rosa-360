@@ -508,7 +508,7 @@ async function init(){
   S.db=(typeof fluidDb==="function"?fluidDb(db):db);S.uid=await user.id();S.loaded=new Set();
   if(typeof lvSync==="function")lvSync();
   const sub=(c,k,o)=>db.collection(c).onSnapshot(s=>{(S.stash||S)[k]=s.docs.filter(d=>/^[\w.:@+~-]{1,120}$/.test(d.id)).map(d=>({id:d.id,...d.data()}));
-    if(k==="matches"&&typeof applyOppLogos==="function")applyOppLogos();if(k==="matches"&&typeof lvRestore==="function"&&!S.stash)lvRestore();
+    if(k==="matches"&&typeof pevFix==="function")pevFix((S.stash||S).matches);if(k==="matches"&&typeof applyOppLogos==="function")applyOppLogos();if(k==="matches"&&typeof lvRestore==="function"&&!S.stash)lvRestore();
     if(S.stash)return;S.loaded.add(k);cacheSave();if(k==="teams"||k==="members"||k==="reqs"||k==="matches"){if(k==="matches"&&typeof lvBusy==="function"&&lvBusy())return;render()}},e=>{S.err="Errore database: "+e.code;render()},o);
   db.doc("profiles/"+S.uid).onSnapshot(s=>{const d=s.exists?s.data():null;if(d&&d.fan&&!S.fan){location.reload();return}S.profile=d&&d.role?d:null;cacheSave();render()});
   sub("teams","teams");sub("members","members");sub("requests","reqs");sub("matches","matches",{recent:curSeason().slice(0,4)+"-09-01"});
@@ -1070,8 +1070,9 @@ function matchParts(x,mgr){
   const byNick=(a,b)=>String(a.nick||"").localeCompare(String(b.nick||""));
   const pls=ms.filter(m=>m.role==="giocatore").sort(byNick),drs=ms.filter(m=>m.role==="dirigente").sort(byNick);
   const nOn=pls.filter(m=>pr.includes(m.id)).length+guests.filter(g=>pr.includes(g.id)).length;
-  const scoreBox=(id,name,val)=>`<div class="ers"><span>${esc(name)}</span><div class="ern"><button type="button" onclick="stp('${id}',-1)" aria-label="Meno">−</button><input id="${id}" type="number" inputmode="numeric" min="0" value="${esc(val)}"><button type="button" onclick="stp('${id}',1)" aria-label="Più">+</button></div></div>`;
-  const risC=`<div class="card erz"><span class="ik">Risultato</span><div class="erg">${scoreBox("gf",isInh(x)?SDN.a:T.name||"Noi",x.gf)}<b class="erd">–</b>${scoreBox("ga",isInh(x)?SDN.b:x.opp||"Loro",x.ga)}</div>
+  const pevL=isInh(x)&&(x.pev||[]).length>0,dsb=pevL?" disabled":"";   // partitella con cronaca: il risultato lo fa la cronaca
+  const scoreBox=(id,name,val)=>`<div class="ers"><span>${esc(name)}</span><div class="ern"><button type="button" onclick="stp('${id}',-1)" aria-label="Meno"${dsb}>−</button><input id="${id}" type="number" inputmode="numeric" min="0" value="${esc(val)}"${dsb}><button type="button" onclick="stp('${id}',1)" aria-label="Più"${dsb}>+</button></div></div>`;
+  const risC=`<div class="card erz"><span class="ik">Risultato</span><div class="erg">${scoreBox("gf",isInh(x)?SDN.a:T.name||"Noi",x.gf)}<b class="erd">–</b>${scoreBox("ga",isInh(x)?SDN.b:x.opp||"Loro",x.ga)}</div>${pevL?'<p class="mu" style="margin:6px 0 0;white-space:normal">Il risultato viene dalla Cronaca: per cambiarlo aggiungi o togli un gol lì.</p>':""}
   <label class="tgl"><span><b>Partita giocata</b><small class="mu">Spegni se la partita deve ancora giocarsi</small></span><input type="checkbox" id="pl" ${x.played?"checked":""}><i></i></label></div>`;
   const presC=`<div class="card"><div class="pch-h"><span class="ik" style="margin:0;flex:1">Presenti · <span id="pcn">${nOn}</span></span><button class="s" onclick="allPresent(true);pcCount()">Tutti</button><button class="s" onclick="allPresent(false);pcCount()">Nessuno</button></div>
   ${pls.length?`<div class="pchs">${pls.map(chip).join("")}</div>`:""}
@@ -1157,6 +1158,7 @@ function mTab(k){const K=["info","live","stats"],d=K.indexOf(k)-K.indexOf(docume
 function collectMatch(id){
   const x=S.matches.find(m=>m.id===id),present=[...document.querySelectorAll(".pc:checked")].map(e=>e.value),stats={};
   present.forEach(mid=>{const o={};let any=false;for(const k of["g","a","og","y","r","gs","ps"]){const e=$("s_"+mid+"_"+k);if(e){o[k]=+e.value||0;any=true}}if(any)stats[mid]=o});
+  if(isInh(x)&&!document.querySelector('[id^="s_"]'))Object.assign(stats,JSON.parse(JSON.stringify(x.stats||{})));   // partitelle: statistiche dalla cronaca, non dal modulo
   const {id:_,...rest}=x;return {...rest,gf:+v("gf")||0,ga:+v("ga")||0,played:$("pl").checked,present,stats,formation:collectFormation(x)};}
 async function saveMatch(id){
   if(typeof lvPending==="function"&&lvPending(id))return toast("Ci sono eventi della diretta ancora da inviare: riprova appena tornano in rete.");
