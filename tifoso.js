@@ -46,6 +46,7 @@ async function load(id){
   S.teams=S.teams.filter(x=>x.id!==id).concat([d.team]);
   S.members=S.members.filter(x=>x.tid!==id).concat(d.members||[]);
   S.matches=S.matches.filter(x=>x.tid!==id).concat(d.matches||[]);
+  if(typeof pevFix==="function")pevFix(S.matches);
   return true}
 async function refreshFavs(){let ch=false;await Promise.all(favs().map(f=>load(f.id).then(c=>{ch=ch||c}).catch(()=>{})));return ch}
 async function poll(){

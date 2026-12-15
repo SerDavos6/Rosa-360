@@ -33,7 +33,8 @@ const shirt=(s,cls)=>`<span class="${cls||''} shirt sh-${s}" aria-label="${SDN[s
 // Ogni gol: squadra (a/b), marcatore e assist facoltativo. Si salva subito in x.pev e aggiorna gol, assist e risultato.
 function pcrSideOf(x,id){return (x.side||{})[id]||''}
 function pcrPlayers(x,s){const ps=(x.present||[]).map(i=>mbr(x,i)).filter(m=>m&&m.role==='giocatore'),mine=ps.filter(m=>pcrSideOf(x,m.id)===s);return mine.length?mine:ps.filter(m=>!pcrSideOf(x,m.id))}
-function pcrHtml(x,mgr){const ev=x.pev||[],nm=id=>{const m=mbr(x,id);return m?esc(m.nick):'?'};
+function pcrHtml(x,mgr){if(mgr&&pevDirty.has(x.id)){pevDirty.delete(x.id);S.db.doc('matches/'+x.id).update({stats:x.stats,gf:x.gf,ga:x.ga}).catch(()=>pevDirty.add(x.id))}   // chi ha i poteri salva la correzione una volta
+  const ev=x.pev||[],nm=id=>{const m=mbr(x,id);return m?esc(m.nick):'?'};
   const cell=(e,i)=>`${e.og?`<div class="lvn"><span>${ic('og')}</span><span><b>Autogol</b> ${nm(e.og)}</span></div>`:`<div class="lvn"><span>${ic('ball')}</span><span><b>${e.p?nm(e.p):'Gol'}</b></span></div>${e.a?`<div class="lvn as"><span>${ic('assist')}</span><span>${nm(e.a)}</span></div>`:''}`}${mgr?`<button class="s pcrx" onclick="event.stopPropagation();pcrDel('${x.id}',${i})" aria-label="Elimina gol">×</button>`:''}`;
   const rows=ev.map((e,i)=>`<li class="lve${mgr?' pcre':''}"${mgr?` role="button" tabindex="0" aria-label="Modifica questo gol" onclick="pcrGoal('${x.id}','${e.s}',${i})"`:''}><div class="lvc l">${e.s==='a'?cell(e,i):''}</div><span class="lvm">•</span><div class="lvc r">${e.s==='b'?cell(e,i):''}</div></li>`).reverse().join('');
   const btns=mgr?((x.present||[]).length?`<div class="lvact lvbig"><button class="p" onclick="pcrGoal('${x.id}','a')">${ic('plus')} Gol Chiari</button><button class="p" onclick="pcrGoal('${x.id}','b')">${ic('plus')} Gol Scuri</button></div>`:'<p class="mu">Segna prima i presenti nella scheda Info, dividili in Chiari e Scuri e salva: poi qui aggiungi i gol con un tocco.</p>'):'';
@@ -58,17 +59,22 @@ async function pcrWrite(x,pev,stats,gf,ga){const prev={pev:x.pev,stats:x.stats,g
   try{await S.db.doc('matches/'+x.id).update({pev,stats,gf,ga})}catch(e){Object.assign(x,prev);render();toast('Gol non salvato: '+(e.message||'errore')+'.')}}
 // aggiunge (d=1) o toglie (d=-1) i numeri di un evento della cronaca dalle statistiche dei giocatori
 function pcrApply(st,e,d){const inc=(i,k)=>{if(!i)return;const o=st[i]=st[i]||{};o[k]=Math.max(0,(+o[k]||0)+d)};if(e.og)inc(e.og,'og');else{inc(e.p,'g');inc(e.a,'a')}}
+// Partitelle: gol, assist e autogol vengono SOLO dalla cronaca. Si ricalcolano da capo (gli altri numeri restano).
+function pcrStats(old,pev){const st={};Object.entries(old||{}).forEach(([i,o])=>{st[i]={...o,g:0,a:0,og:0}});(pev||[]).forEach(e=>pcrApply(st,e,1));return st}
+const pcrSame=(p,q)=>Object.keys({...p,...q}).every(i=>['g','a','og'].every(k=>(+(p[i]||{})[k]||0)===(+(q[i]||{})[k]||0)));
+// all'arrivo dei dati: le partitelle con una cronaca prendono statistiche e risultato dalla cronaca
+const pevDirty=new Set();
+function pevFix(l){(l||[]).forEach(x=>{if(isInh(x)&&Array.isArray(x.pev)&&x.pev.length){const st=pcrStats(x.stats,x.pev);const ga=x.pev.filter(e=>e.s==='b').length,gf=x.pev.length-ga;if(!pcrSame(st,x.stats||{})||+x.gf!==gf||+x.ga!==ga)pevDirty.add(x.id);x.stats=st;x.gf=x.pev.filter(e=>e.s==='a').length;x.ga=x.pev.filter(e=>e.s==='b').length}})}
 // nuovo gol (i<0): si aggiunge e sale il risultato; gol modificato: cambiano solo i nomi, il risultato resta uguale
 function pcrPut(id,i,ne){closeSheet();const x=S.matches.find(m=>m.id===id);if(!x)return;const pev=[...(x.pev||[])],old=i>=0?pev[i]:null;if(i>=0&&!old)return;
-  const st=JSON.parse(JSON.stringify(x.stats||{}));if(old)pcrApply(st,old,-1);pcrApply(st,ne,1);
-  if(old){pev[i]={...ne,t:old.t};pcrWrite(x,pev,st,x.gf,x.ga);toast('Gol modificato',true)}
-  else pcrWrite(x,[...pev,{...ne,t:Date.now()}],st,(+x.gf||0)+(ne.s==='a'?1:0),(+x.ga||0)+(ne.s==='b'?1:0))}
+  if(old){pev[i]={...ne,t:old.t};pcrWrite(x,pev,pcrStats(x.stats,pev),pev.filter(e=>e.s==='a').length,pev.filter(e=>e.s==='b').length);toast('Gol modificato',true)}
+  else{pev.push({...ne,t:Date.now()});pcrWrite(x,pev,pcrStats(x.stats,pev),pev.filter(e=>e.s==='a').length,pev.filter(e=>e.s==='b').length)}}
 window.pcrSave=function(id,s,p,a,i){pcrPut(id,pcrI(i),{s,p:p||'',a:a||''})};
 window.pcrOgSave=function(id,s,o,i){pcrPut(id,pcrI(i),{s,p:'',a:'',og:o})};
 window.pcrDel=function(id,i){const x=S.matches.find(m=>m.id===id),e=x&&(x.pev||[])[i];if(!e)return;
   ask({title:'Eliminare questo gol?',msg:'Il risultato e le statistiche si aggiornano da soli.',ok:'Elimina',danger:1,fn:()=>{
-    const st=JSON.parse(JSON.stringify(x.stats||{}));pcrApply(st,e,-1);
-    pcrWrite(x,(x.pev||[]).filter((_,k)=>k!==i),st,Math.max(0,(+x.gf||0)-(e.s==='a'?1:0)),Math.max(0,(+x.ga||0)-(e.s==='b'?1:0)))}})};
+    const pev=(x.pev||[]).filter((_,k)=>k!==i);
+    pcrWrite(x,pev,pcrStats(x.stats,pev),pev.filter(e=>e.s==='a').length,pev.filter(e=>e.s==='b').length)}})};
 
 // divide i presenti della partitella: 'r' a caso, 'e' equilibrate per overall (a serpentina)
 function sideAuto(k){const rows=[...document.querySelectorAll('.sdr[data-id]')];if(!rows.length)return;
