@@ -34,24 +34,40 @@ const shirt=(s,cls)=>`<span class="${cls||''} shirt sh-${s}" aria-label="${SDN[s
 function pcrSideOf(x,id){return (x.side||{})[id]||''}
 function pcrPlayers(x,s){const ps=(x.present||[]).map(i=>mbr(x,i)).filter(m=>m&&m.role==='giocatore'),mine=ps.filter(m=>pcrSideOf(x,m.id)===s);return mine.length?mine:ps.filter(m=>!pcrSideOf(x,m.id))}
 function pcrHtml(x,mgr){const ev=x.pev||[],nm=id=>{const m=mbr(x,id);return m?esc(m.nick):'?'};
-  const cell=(e,i)=>`<div class="lvn"><span>${ic('ball')}</span><span><b>${e.p?nm(e.p):'Gol'}</b></span></div>${e.a?`<div class="lvn as"><span>${ic('assist')}</span><span>${nm(e.a)}</span></div>`:''}${mgr?`<button class="s pcrx" onclick="pcrDel('${x.id}',${i})" aria-label="Elimina gol">×</button>`:''}`;
-  const rows=ev.map((e,i)=>`<li class="lve"><div class="lvc l">${e.s==='a'?cell(e,i):''}</div><span class="lvm">•</span><div class="lvc r">${e.s==='b'?cell(e,i):''}</div></li>`).reverse().join('');
+  const cell=(e,i)=>`${e.og?`<div class="lvn"><span>${ic('og')}</span><span><b>Autogol</b> ${nm(e.og)}</span></div>`:`<div class="lvn"><span>${ic('ball')}</span><span><b>${e.p?nm(e.p):'Gol'}</b></span></div>${e.a?`<div class="lvn as"><span>${ic('assist')}</span><span>${nm(e.a)}</span></div>`:''}`}${mgr?`<button class="s pcrx" onclick="event.stopPropagation();pcrDel('${x.id}',${i})" aria-label="Elimina gol">×</button>`:''}`;
+  const rows=ev.map((e,i)=>`<li class="lve${mgr?' pcre':''}"${mgr?` role="button" tabindex="0" aria-label="Modifica questo gol" onclick="pcrGoal('${x.id}','${e.s}',${i})"`:''}><div class="lvc l">${e.s==='a'?cell(e,i):''}</div><span class="lvm">•</span><div class="lvc r">${e.s==='b'?cell(e,i):''}</div></li>`).reverse().join('');
   const btns=mgr?((x.present||[]).length?`<div class="lvact lvbig"><button class="p" onclick="pcrGoal('${x.id}','a')">${ic('plus')} Gol Chiari</button><button class="p" onclick="pcrGoal('${x.id}','b')">${ic('plus')} Gol Scuri</button></div>`:'<p class="mu">Segna prima i presenti nella scheda Info, dividili in Chiari e Scuri e salva: poi qui aggiungi i gol con un tocco.</p>'):'';
-  return `${btns}<div class="card live lvcr"><b class="hd">Cronaca</b>${ev.length?`<div class="lvt"><div class="lvc l">Chiari</div><span class="lvm"></span><div class="lvc r">Scuri</div></div><ol class="lvlog">${rows}</ol>`:'<p class="mu" style="margin:8px 0 0">Ancora nessun gol. Ogni gol si salva subito, non serve premere Salva.</p>'}</div>`}
-window.pcrGoal=function(id,s){const x=S.matches.find(m=>m.id===id);if(!x)return;const ps=pcrPlayers(x,s);
-  const b=m=>`<button onclick="pcrAst('${id}','${s}','${m.id}')"><span class="av">${m.photo?`<img loading="lazy" decoding="async" src="${safeSrc(m.photo)}" alt="">`:esc((m.nick||'?').slice(0,2).toUpperCase())}</span><span class="n">${esc(m.nick)}</span></button>`;
-  sheet(`<h2 style="margin-top:0">Gol dei ${SDN[s]}: chi ha segnato?</h2><div class="lvg">${ps.map(b).join('')}</div><button class="s" style="width:100%;margin-top:10px" onclick="pcrSave('${id}','${s}','','')">Non so chi</button>`)};
-window.pcrAst=function(id,s,p){const x=S.matches.find(m=>m.id===id);if(!x)return;const ps=pcrPlayers(x,s).filter(m=>m.id!==p);
-  const b=m=>`<button onclick="pcrSave('${id}','${s}','${p}','${m.id}')"><span class="av">${m.photo?`<img loading="lazy" decoding="async" src="${safeSrc(m.photo)}" alt="">`:esc((m.nick||'?').slice(0,2).toUpperCase())}</span><span class="n">${esc(m.nick)}</span></button>`;
-  sheet(`<h2 style="margin-top:0">Assist?</h2><div class="lvg">${ps.map(b).join('')}</div><button class="p" style="width:100%;margin-top:10px" onclick="pcrSave('${id}','${s}','${p}','')">Nessun assist</button>`)};
+  return `${btns}<div class="card live lvcr"><b class="hd">Cronaca</b>${ev.length?`${mgr?'<p class="mu" style="margin:6px 0 0;white-space:normal">Tocca un gol per cambiare marcatore, assist o autogol.</p>':''}<div class="lvt"><div class="lvc l">Chiari</div><span class="lvm"></span><div class="lvc r">Scuri</div></div><ol class="lvlog">${rows}</ol>`:'<p class="mu" style="margin:8px 0 0">Ancora nessun gol. Ogni gol si salva subito, non serve premere Salva.</p>'}</div>`}
+// i = posizione del gol da modificare nella cronaca (vuoto = nuovo gol)
+const pcrI=i=>i===undefined||i===null||i===''?-1:+i;
+const pcrAv=m=>`<span class="av">${m.photo?`<img loading="lazy" decoding="async" src="${safeSrc(m.photo)}" alt="">`:esc((m.nick||'?').slice(0,2).toUpperCase())}</span><span class="n">${esc(m.nick)}</span>`;
+window.pcrGoal=function(id,s,i){i=pcrI(i);const x=S.matches.find(m=>m.id===id);if(!x)return;const ps=pcrPlayers(x,s);
+  const b=m=>`<button onclick="pcrAst('${id}','${s}','${m.id}',${i})">${pcrAv(m)}</button>`;
+  sheet(`<h2 style="margin-top:0">${i<0?'Gol':'Modifica il gol'} dei ${SDN[s]}: chi ha segnato?</h2><div class="lvg">${ps.map(b).join('')}</div>
+  <button class="s" style="width:100%;margin-top:10px" onclick="pcrSave('${id}','${s}','','',${i})">Non so chi</button>
+  <button class="s" style="width:100%;margin-top:8px" onclick="pcrOgPick('${id}','${s}',${i})">${ic('og')} Autogol di uno degli ${SDN[s==='a'?'b':'a']}</button>
+  ${i<0?'':`<button class="d" style="width:100%;margin-top:8px" onclick="closeSheet();pcrDel('${id}',${i})">Elimina questo gol</button>`}`)};
+window.pcrAst=function(id,s,p,i){i=pcrI(i);const x=S.matches.find(m=>m.id===id);if(!x)return;const ps=pcrPlayers(x,s).filter(m=>m.id!==p);
+  const b=m=>`<button onclick="pcrSave('${id}','${s}','${p}','${m.id}',${i})">${pcrAv(m)}</button>`;
+  sheet(`<h2 style="margin-top:0">Assist?</h2><div class="lvg">${ps.map(b).join('')}</div><button class="p" style="width:100%;margin-top:10px" onclick="pcrSave('${id}','${s}','${p}','',${i})">Nessun assist</button>`)};
+// autogol: il gol va alla squadra s, a sbagliare è un giocatore dell'altra squadra
+window.pcrOgPick=function(id,s,i){i=pcrI(i);const x=S.matches.find(m=>m.id===id);if(!x)return;const o=s==='a'?'b':'a',ps=pcrPlayers(x,o);
+  const b=m=>`<button onclick="pcrOgSave('${id}','${s}','${m.id}',${i})">${pcrAv(m)}</button>`;
+  sheet(`<h2 style="margin-top:0">Autogol: chi degli ${SDN[o]}?</h2><p class="mu" style="margin:-4px 0 10px;white-space:normal">Il gol va ai ${SDN[s]}.</p><div class="lvg">${ps.map(b).join('')}</div><button class="s" style="width:100%;margin-top:10px" onclick="pcrGoal('${id}','${s}',${i})">Indietro</button>`)};
 async function pcrWrite(x,pev,stats,gf,ga){const prev={pev:x.pev,stats:x.stats,gf:x.gf,ga:x.ga};Object.assign(x,{pev,stats,gf,ga});render();
   try{await S.db.doc('matches/'+x.id).update({pev,stats,gf,ga})}catch(e){Object.assign(x,prev);render();toast('Gol non salvato: '+(e.message||'errore')+'.')}}
-window.pcrSave=function(id,s,p,a){closeSheet();const x=S.matches.find(m=>m.id===id);if(!x)return;
-  const st=JSON.parse(JSON.stringify(x.stats||{})),inc=(i,k,d)=>{if(!i)return;const o=st[i]=st[i]||{};o[k]=Math.max(0,(+o[k]||0)+d)};inc(p,'g',1);inc(a,'a',1);
-  pcrWrite(x,[...(x.pev||[]),{s,p:p||'',a:a||'',t:Date.now()}],st,(+x.gf||0)+(s==='a'?1:0),(+x.ga||0)+(s==='b'?1:0))};
+// aggiunge (d=1) o toglie (d=-1) i numeri di un evento della cronaca dalle statistiche dei giocatori
+function pcrApply(st,e,d){const inc=(i,k)=>{if(!i)return;const o=st[i]=st[i]||{};o[k]=Math.max(0,(+o[k]||0)+d)};if(e.og)inc(e.og,'og');else{inc(e.p,'g');inc(e.a,'a')}}
+// nuovo gol (i<0): si aggiunge e sale il risultato; gol modificato: cambiano solo i nomi, il risultato resta uguale
+function pcrPut(id,i,ne){closeSheet();const x=S.matches.find(m=>m.id===id);if(!x)return;const pev=[...(x.pev||[])],old=i>=0?pev[i]:null;if(i>=0&&!old)return;
+  const st=JSON.parse(JSON.stringify(x.stats||{}));if(old)pcrApply(st,old,-1);pcrApply(st,ne,1);
+  if(old){pev[i]={...ne,t:old.t};pcrWrite(x,pev,st,x.gf,x.ga);toast('Gol modificato',true)}
+  else pcrWrite(x,[...pev,{...ne,t:Date.now()}],st,(+x.gf||0)+(ne.s==='a'?1:0),(+x.ga||0)+(ne.s==='b'?1:0))}
+window.pcrSave=function(id,s,p,a,i){pcrPut(id,pcrI(i),{s,p:p||'',a:a||''})};
+window.pcrOgSave=function(id,s,o,i){pcrPut(id,pcrI(i),{s,p:'',a:'',og:o})};
 window.pcrDel=function(id,i){const x=S.matches.find(m=>m.id===id),e=x&&(x.pev||[])[i];if(!e)return;
   ask({title:'Eliminare questo gol?',msg:'Il risultato e le statistiche si aggiornano da soli.',ok:'Elimina',danger:1,fn:()=>{
-    const st=JSON.parse(JSON.stringify(x.stats||{})),dec=(j,k)=>{if(j&&st[j])st[j][k]=Math.max(0,(+st[j][k]||0)-1)};dec(e.p,'g');dec(e.a,'a');
+    const st=JSON.parse(JSON.stringify(x.stats||{}));pcrApply(st,e,-1);
     pcrWrite(x,(x.pev||[]).filter((_,k)=>k!==i),st,Math.max(0,(+x.gf||0)-(e.s==='a'?1:0)),Math.max(0,(+x.ga||0)-(e.s==='b'?1:0)))}})};
 
 // divide i presenti della partitella: 'r' a caso, 'e' equilibrate per overall (a serpentina)
