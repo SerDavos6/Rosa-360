@@ -1108,7 +1108,7 @@ function matchParts(x,mgr){
   const PE=rs.filter(m=>pr.includes(m.id)&&m.role==="giocatore").sort((a,b)=>num(b,"g")-num(a,"g")||num(b,"a")-num(a,"a")||byNick(a,b));
   const sumE=(m,s,ks)=>ks.filter(k=>+s[k]>0).map(k=>`<span class="sbq">${LBL[k][1]}<b>${s[k]}</b></span>`).join("");
   const rowsM=`<div class="card stt">${tots.map(([i,l,v])=>`<div>${ic(i,i==="card"?"y":undefined)}<b>${v}</b><span>${l}</span></div>`).join("")}</div>
-  <p class="mu" style="margin:0 4px 8px;white-space:normal">Tocca un giocatore per segnare gol, assist, cartellini${PE.some(m=>gkK(m,SV(m)).length)?" e parate":""}.</p>
+  <p class="mu" style="margin:0 4px 8px;white-space:normal">${isInh(x)?"Tocca un giocatore per correggere gol e assist. Il risultato e la cronaca non cambiano.":`Tocca un giocatore per segnare gol, assist, cartellini${PE.some(m=>gkK(m,SV(m)).length)?" e parate":""}.`}</p>
   <div class="card sed">${PE.map(m=>{const s=SV(m),ks=isInh(x)?["g","a"]:["g","a","og","y","r"].concat(gkK(m,s)),gk=m.pos==="P"||num(m,"gs")||num(m,"ps");
     return `<details class="sre"${(S.spo||{})[m.id]?" open":""} ontoggle="(S.spo=S.spo||{})['${m.id}']=this.open"><summary>${gk?`<span class="gkav">${avm(m)}<i>${ic("glove")}</i></span>`:avm(m)}<b>${esc(m.nick)}</b><span class="spc">${sumE(m,s,ks)||'<span class="z">–</span>'}</span>${ic("chev")}</summary><div class="sg">${ks.map(k=>cellE(m,s,k)).join("")}</div></details>`}).join("")}</div>`;
   const st=mgr?(rows?rowsM:'<p class="mu">Segna le presenze (scheda Info) e salva per inserire le statistiche.</p>'):(!x.played&&!showScore&&!(x.clock&&(x.clock.since||+x.clock.base))?'<p class="mu" style="white-space:normal">La partita non è ancora iniziata: le statistiche compaiono quando parte la diretta.</p>':rowsP||'<p class="mu">Nessun evento registrato in questa partita.</p>');
@@ -1119,8 +1119,10 @@ function matchParts(x,mgr){
   return {head,body:panel("info",info)+panel("live",isInh(x)?pcrHtml(x,mgr):live)+panel("stats",st),foot}}
 // Statistiche inserite a mano: ogni gol di un giocatore aggiorna "Gol nostri", ogni autogol aggiorna "Gol avversari" (come nella diretta).
 // Si aggiunge solo la differenza, così un risultato già scritto a mano (es. gol con marcatore non registrato) non viene azzerato.
+// Nelle partitelle il risultato lo fa la Cronaca: qui si correggono solo i numeri dei giocatori, senza toccare risultato ed eventi.
 function scoreSync(e){
   const mt=e&&e.id&&/^s_.+_(g|og)$/.exec(e.id);if(!mt)return;
+  if(isInh(S.matches.find(m=>m.id===S.mid)))return;
   // partitella: i gol di chi è nella squadra B vanno a B (e i suoi autogol ad A)
   const pid=e.id.slice(2,-(mt[1].length+1)),sr=document.querySelector('.sdr[data-id="'+pid+'"]'),inB=!!(sr&&sr.dataset.s==="b");
   const tgt=$((mt[1]==="g")!==inB?"gf":"ga");if(!tgt||tgt.disabled)return;
