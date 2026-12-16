@@ -1,7 +1,7 @@
 // ===== Look "Notte da stadio" (dic 2026) =====
 // Solo grafica, nessuna funzione cambia. Caricato per ultimo, così si appoggia sopra gli stili esistenti.
-// - sfondo con un alone del colore della squadra in alto (anche dietro l'intestazione, senza stacchi)
-// - barra in basso a pillola sospesa sui telefoni (il contenuto scorre sempre e solo sopra di lei)
+// - sfondo con un alone del colore della squadra fermo in alto, continuo con l'intestazione; il contenuto sfuma sotto l'intestazione
+// - barra in basso a pillola sospesa e trasparente sui telefoni: il contenuto le scorre dietro, senza taglio netto
 // - titoli condensati in corsivo, da tabellone; carte giocatore lucide con riflesso; scheda Prossima partita con trama e bagliore
 // - funziona con tema scuro, chiaro e colori squadra; computer e tablet larghi tengono la barra laterale
 (function(){const st=document.createElement('style');st.id='look';st.textContent=`
@@ -9,8 +9,10 @@
 html[style*="color-scheme: light"]{--glow:color-mix(in srgb,var(--acf) 8%,var(--bg));--sh:0 8px 24px -16px rgba(15,23,42,.28)}
 
 /* --- sfondo: alone del colore squadra che parte dall'intestazione e sfuma scorrendo --- */
-.view,html.rv-push #app>.view,.rv-snap>.view{background:linear-gradient(180deg,var(--glow) 0,var(--bg) 420px) no-repeat,var(--bg);background-attachment:local}
-.bar{background:var(--glow);border-bottom:0;box-shadow:none}
+.view,html.rv-push #app>.view,.rv-snap>.view{background:linear-gradient(180deg,var(--glow) 0,var(--bg) 420px) no-repeat,var(--bg);background-attachment:scroll}
+.bar{position:relative;z-index:4;background:var(--glow);border-bottom:0;box-shadow:none}
+/* sotto l'intestazione il contenuto sfuma invece di essere tagliato di netto */
+.bar::after{content:"";position:absolute;left:0;right:0;top:100%;height:22px;background:linear-gradient(180deg,var(--glow),color-mix(in srgb,var(--glow) 0%,transparent));pointer-events:none}
 .bar .tn{font:italic 800 23px/1 var(--num);letter-spacing:.01em;text-transform:uppercase}
 .bar .crest{border-radius:50%;padding:2px;background:#fff;box-shadow:0 0 0 2px var(--acf),0 4px 14px -4px color-mix(in srgb,var(--acf) 70%,transparent)}
 .bar .ib{background:color-mix(in srgb,var(--tx) 6%,transparent);border-color:transparent}
@@ -83,17 +85,24 @@ button.p{background:linear-gradient(180deg,color-mix(in srgb,var(--acf) 88%,#fff
   box-shadow:0 22px 40px -22px color-mix(in srgb,var(--acf) 90%,transparent)}
 .ioid b,.ioov b{font-style:italic}
 
-/* --- telefoni e tablet: barra in basso a pillola sospesa --- */
+/* --- telefoni e tablet: barra in basso a pillola sospesa, il contenuto scorre anche dietro (niente taglio netto sopra la barra) --- */
 @media (max-width:999px){
- .bn{margin:0 12px calc(env(safe-area-inset-bottom,0px) + 8px);padding:4px;border-radius:24px;border:1px solid var(--line);
-   background:color-mix(in srgb,var(--sf) 92%,var(--acf));box-shadow:0 12px 30px -12px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05)}
- html[style*="color-scheme: light"] .bn{background:var(--sf);box-shadow:0 10px 28px -12px rgba(15,23,42,.3)}
+ #app:has(>.bn){--navh:74px}
+ .bn{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);padding:4px;border-radius:24px;border:1px solid var(--line);
+   background:color-mix(in srgb,color-mix(in srgb,var(--sf) 92%,var(--acf)) 78%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
+   box-shadow:0 12px 30px -12px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05)}
+ html[style*="color-scheme: light"] .bn{background:color-mix(in srgb,var(--sf) 80%,transparent);box-shadow:0 10px 28px -12px rgba(15,23,42,.3)}
  .bn button{min-height:56px;border-radius:20px;background:transparent;font-size:11px}
  .bn button>span{width:52px;height:30px}
  .bn button.on{color:var(--ac)}
  .bn button.on>span{background:var(--acf);color:var(--on);box-shadow:0 6px 16px -6px color-mix(in srgb,var(--acf) 95%,transparent)}
  .dot{border-color:var(--sf)}
- .toast{bottom:calc(var(--navh) + env(safe-area-inset-bottom,0px) + 22px)}
+ /* spazio in fondo: l'ultima riga si può sempre far salire sopra la barra */
+ #app:has(>.bn)>.view>.pg{padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--navh) + 24px)}
+ /* barre sotto il contenuto (salva, diretta): il loro sfondo arriva fin sotto la pillola */
+ #app:has(>.bn)>.view~:not(.bn):not(.pmw):not(.rv-snap):not(.sk-b){padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--navh) + 12px)}
+ #app:has(>.bn)>.view~:not(.bn):not(.pmw):not(.rv-snap):not(.sk-b)~.view{padding-bottom:0}
+ .toast{bottom:calc(var(--navh) + env(safe-area-inset-bottom,0px) + 12px)}
 }
 @media (pointer:coarse){.kb .bn{display:none}}
 
