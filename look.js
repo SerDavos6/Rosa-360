@@ -16,6 +16,9 @@ html[style*="color-scheme: light"]{--sh:0 8px 24px -16px rgba(15,23,42,.28)}
 .bar .tn{font:italic 800 23px/1 var(--num);letter-spacing:.01em;text-transform:uppercase}
 .bar:not(.mbar) .crest{border-radius:50%;padding:2px;background:#fff;box-shadow:0 0 0 2px var(--acf),0 4px 14px -4px color-mix(in srgb,var(--acf) 70%,transparent)}
 .bar:not(.mbar) .ib{background:color-mix(in srgb,var(--tx) 6%,transparent);border-color:transparent}
+/* matita: spenta come gli altri tasti ma ben leggibile, accesa piena nel giallo di Modifica (prima restava scura su fondo scuro) */
+.bar:not(.mbar) .ib.edt{color:var(--tx)}
+.bar:not(.mbar) .ib.edt.on{background:var(--hl,#f5b81c);border-color:var(--hl,#f5b81c);color:var(--hlx,#14171f);box-shadow:0 0 0 3px color-mix(in srgb,var(--hl,#f5b81c) 28%,transparent)}
 .mbar{background:var(--glow)}
 .mtabs{border-top:1px solid var(--line)}
 .mtabs .on{box-shadow:inset 0 -3px 0 var(--acf)}
