@@ -1046,16 +1046,20 @@ function formationCard(x,mgr){
   <div class="mu" style="margin-top:10px">Panchina: ${bench.length?bench.map(m=>esc(m.name||m.nick)).join(' · '):'nessuno dei presenti è fuori dalla formazione iniziale.'}</div>
   ${mgr?`<button style="margin-top:10px" onclick="formationClear()">Azzera formazione</button>`:''}</div>`;
 }
+// La formazione in modifica si tiene sulla partita per ridisegnare le tendine, ma si ricorda quella salvata:
+// saveMatch scrive solo i campi cambiati rispetto a quella, altrimenti la nuova formazione non partiva mai.
+const FORIG={};
+function formationKeep(x){if(!(x.id in FORIG))FORIG[x.id]=x.formation===undefined?null:JSON.parse(JSON.stringify(x.formation))}
 function formationSlotChanged(id){
   const x=S.matches.find(m=>m.id===id); if(!x)return;
-  x.formation=collectFormation(x); markDirty();
+  formationKeep(x);x.formation=collectFormation(x); markDirty();
   const holder=document.getElementById('formation-holder');
   if(holder) holder.innerHTML=formationCard(x,editOn());
 }
 function formationRender(id,scheme){
   const x=S.matches.find(m=>m.id===id);if(!x)return;
   if(scheme&&FORMATIONS[scheme]){
-    const old=formationData(x);x.formation={scheme,players:old.players.slice(0,old.size)};
+    const old=formationData(x);formationKeep(x);x.formation={scheme,players:old.players.slice(0,old.size)};
   }
   const holder=document.getElementById('formation-holder');if(holder)holder.innerHTML=formationCard(x,editOn());
   markDirty();
@@ -1200,11 +1204,12 @@ async function saveMatch(id){
   // Salvataggio sicuro con più dirigenti: si riparte dalla copia appena letta dal database e si scrivono sopra solo i campi
   // cambiati in questa modifica, così non si cancellano presenze, MVP o eventi salvati nel frattempo da un altro telefono.
   let out=data;
-  try{const base=S.matches.find(m=>m.id===id)||{},same=(p,q)=>JSON.stringify(p)===JSON.stringify(q),
+  try{const base={...(S.matches.find(m=>m.id===id)||{})},same=(p,q)=>JSON.stringify(p)===JSON.stringify(q),
       r=await sb.from("docs").select("data").eq("collection","matches").eq("id",id).maybeSingle(),srv=r&&!r.error&&r.data&&r.data.data;
+    if(id in FORIG){if(FORIG[id]===null)delete base.formation;else base.formation=FORIG[id]}
     if(srv&&typeof srv==="object"){out={...srv};Object.keys(data).forEach(k=>{if(!same(data[k],base[k]))out[k]=data[k]});Object.keys(base).forEach(k=>{if(k!=="id"&&!(k in data))delete out[k]})}}
   catch(e){}   // senza rete si prova comunque il salvataggio di prima (fallirà con il solito avviso)
-  try{await S.db.doc("matches/"+id).set(out);S.err="";render();if(!badgeCheer(bb,badgeKeys(data.tid,{...data,id})))toast("Partita salvata",true)}
+  try{await S.db.doc("matches/"+id).set(out);delete FORIG[id];S.err="";render();if(!badgeCheer(bb,badgeKeys(data.tid,{...data,id})))toast("Partita salvata",true)}
   catch(e){toast("Salvataggio non riuscito: verifica la connessione e riprova.")}
 }
 
