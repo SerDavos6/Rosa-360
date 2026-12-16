@@ -1,12 +1,12 @@
 // ===== Look "Notte da stadio" (dic 2026) =====
 // Solo grafica, nessuna funzione cambia. Caricato per ultimo, così si appoggia sopra gli stili esistenti.
-// - sfondo con un alone del colore della squadra fermo in alto, continuo con l'intestazione; il contenuto sfuma sotto l'intestazione
-// - barra in basso a pillola sospesa e trasparente sui telefoni: il contenuto le scorre dietro, senza taglio netto
+// - intestazione dello stesso colore dello sfondo, senza stacco: il contenuto sfuma sotto di lei (Manu non vuole l'alone colorato)
+// - barra in basso fissa com'era (scelta di Manu, 16 dic 2026)
 // - titoli condensati in corsivo, da tabellone; carte giocatore lucide con riflesso; scheda Prossima partita con trama e bagliore
 // - funziona con tema scuro, chiaro e colori squadra; computer e tablet larghi tengono la barra laterale
 (function(){const st=document.createElement('style');st.id='look';st.textContent=`
-:root{--glow:color-mix(in srgb,var(--acf) 17%,var(--bg));--line:color-mix(in srgb,var(--tx) 9%,transparent);--sf2:color-mix(in srgb,var(--tx) 3%,var(--sf));--sh:0 10px 28px -18px rgba(0,0,0,.55)}
-html[style*="color-scheme: light"]{--glow:color-mix(in srgb,var(--acf) 8%,var(--bg));--sh:0 8px 24px -16px rgba(15,23,42,.28)}
+:root{--glow:var(--bg);--line:color-mix(in srgb,var(--tx) 9%,transparent);--sf2:color-mix(in srgb,var(--tx) 3%,var(--sf));--sh:0 10px 28px -18px rgba(0,0,0,.55)}
+html[style*="color-scheme: light"]{--sh:0 8px 24px -16px rgba(15,23,42,.28)}
 
 /* --- sfondo: alone del colore squadra che parte dall'intestazione e sfuma scorrendo --- */
 .view,html.rv-push #app>.view,.rv-snap>.view{background:linear-gradient(180deg,var(--glow) 0,var(--bg) 420px) no-repeat,var(--bg);background-attachment:scroll}
@@ -85,26 +85,6 @@ button.p{background:linear-gradient(180deg,color-mix(in srgb,var(--acf) 88%,#fff
   box-shadow:0 22px 40px -22px color-mix(in srgb,var(--acf) 90%,transparent)}
 .ioid b,.ioov b{font-style:italic}
 
-/* --- telefoni e tablet: barra in basso a pillola sospesa, il contenuto scorre anche dietro (niente taglio netto sopra la barra) --- */
-@media (max-width:999px){
- #app:has(>.bn){--navh:74px}
- .bn{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);padding:4px;border-radius:24px;border:1px solid var(--line);
-   background:color-mix(in srgb,color-mix(in srgb,var(--sf) 92%,var(--acf)) 78%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
-   box-shadow:0 12px 30px -12px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05)}
- html[style*="color-scheme: light"] .bn{background:color-mix(in srgb,var(--sf) 80%,transparent);box-shadow:0 10px 28px -12px rgba(15,23,42,.3)}
- .bn button{min-height:56px;border-radius:20px;background:transparent;font-size:11px}
- .bn button>span{width:52px;height:30px}
- .bn button.on{color:var(--ac)}
- .bn button.on>span{background:var(--acf);color:var(--on);box-shadow:0 6px 16px -6px color-mix(in srgb,var(--acf) 95%,transparent)}
- .dot{border-color:var(--sf)}
- /* spazio in fondo: l'ultima riga si può sempre far salire sopra la barra */
- #app:has(>.bn)>.view>.pg{padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--navh) + 24px)}
- /* barre sotto il contenuto (salva, diretta): il loro sfondo arriva fin sotto la pillola */
- #app:has(>.bn)>.view~:not(.bn):not(.pmw):not(.rv-snap):not(.sk-b){padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--navh) + 12px)}
- #app:has(>.bn)>.view~:not(.bn):not(.pmw):not(.rv-snap):not(.sk-b)~.view{padding-bottom:0}
- .toast{bottom:calc(var(--navh) + env(safe-area-inset-bottom,0px) + 12px)}
-}
-@media (pointer:coarse){.kb .bn{display:none}}
 
 /* --- schede dal basso e finestre --- */
 .pm{border-top:1px solid var(--line)}
