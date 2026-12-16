@@ -43,7 +43,7 @@ function admDay(s){if(!s)return'—';const d=new Date(s);if(isNaN(d))return'—'
   return d.toLocaleDateString('it-IT',{day:'numeric',month:'short',year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric'})}
 function admNew(s){return s&&(Date.now()-new Date(s))<7*864e5?'<span class="adm-new">NUOVO</span>':''}
 const admCrest=(logo,name)=>crest(logo,typeof teamIni==='function'?teamIni(name||''):ic('ball'),'sm');
-const admRole=p=>[p.owner?'Fondatore':'',p.role==='dirigente'?'Dirigente':p.role==='giocatore'?'Giocatore':esc(p.role||''),p.captain?'Capitano':'',p.admin&&!p.owner&&p.role!=='dirigente'?'Admin':''].filter(Boolean).join(' · ');
+const admRole=p=>[p.owner?'Fondatore':'',p.role==='dirigente'?'Dirigente':p.role==='giocatore'?'Giocatore':esc(p.role||''),p.captain?'Capitano':'',p.admin&&!p.owner&&p.role!=='dirigente'?'Dirigente':''].filter(Boolean).join(' · ');
 function admScore(m){if(!m.played)return'<span class="mu">da giocare</span>';const a=+m.gf,b=+m.ga;
   const c=m.inh?'var(--tx)':a>b?'var(--ac)':a<b?'var(--dg)':'var(--mu)';return`<span class="adm-sc" style="color:${c}">${esc(m.gf??'-')}–${esc(m.ga??'-')}</span>`}
 // Barre settimanali: una serie sola, niente legenda; il valore è scritto sopra le barre non vuote.
