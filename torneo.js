@@ -164,13 +164,6 @@
       const pz = typeof pensOf === 'function' ? pensOf(m) : null;
       out.push({ h, a, gf: +m.gf || 0, ga: +m.ga || 0, pf: pz ? pz.h : null, pa: pz ? pz.a : null, date: m.date || '' });
     });
-    // risultati delle fasi finali letti dal sito del torneo (anche tra squadre che non usano l'app)
-    (o.xko || []).forEach(m => {
-      const h = find(m.h), a = find(m.a); if (!h || !a || nn(h) === nn(a)) return;
-      const key = [nn(h), nn(a)].sort().join('|') + '|' + String(m.date || '').slice(0, 10);
-      if (seen.has(key)) return; seen.add(key);
-      out.push({ h, a, gf: +m.gf || 0, ga: +m.ga || 0, pf: m.pf, pa: m.pa, date: m.date || '' });
-    });
     return out.sort((p, q) => (p.date < q.date ? -1 : p.date > q.date ? 1 : 0));
   }
   // I nodi vengono creati turno dopo turno: ogni partita dell'app si usa una sola volta, nel primo incontro tra quelle due squadre ancora senza risultato.
@@ -371,201 +364,6 @@
       (partiteNo.length ? ' NON importate perché una squadra ha un nome diverso (' + partiteNo.length + '): ' + partiteNo.join('; ') + '. Nomi del sito da correggere in Impostazioni: ' + [...sconosciute].join(', ') + '.' : '');
     save(o);
   };
-
-  // ---------- collegamento automatico al sito dei risultati (widget Planimm) ----------
-  // Molti centri sportivi pubblicano gironi, giornate e risultati con il widget di Planimm. L'app legge gli stessi dati pubblici
-  // del widget: squadre, calendario, risultati dei gironi e delle fasi finali, anche delle squadre che non usano l'app.
-  // Planimm risponde solo ai siti autorizzati dal centro sportivo: finché il centro non aggiunge rosa-360.vercel.app, la lettura
-  // non riesce e l'app lo dice (resta l'importazione manuale).
-  const PLM = 'https://www.planimm.com/api/v2/public/widgets/data';
-  const SITES = { 'sonetti-sporting.com': 'wgt_-mgfV0YW7SexvytuR0s2876W' };   // Sporting Club Mezzana (Prato): «Giornate di campionato»
-  function widOf(link) {
-    const t = String(link || '').trim(); if (!t) return null;
-    const m = /wgt_[A-Za-z0-9_-]{8,}/.exec(t); if (m) return m[0];
-    try { const h = new URL(/^https?:/i.test(t) ? t : 'https://' + t).hostname.replace(/^www\./, '').toLowerCase(); return SITES[h] || null; } catch (e) { return null; }
-  }
-  const hostOf = u => { try { return new URL(/^https?:/i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, ''); } catch (e) { return String(u || ''); } };
-  async function plmDay(wid, day) {
-    const u = PLM + '?widgetId=' + encodeURIComponent(wid) + '&view=matchdays' + (day ? '&day_n=' + day : '');
-    let r, j = null;
-    try { r = await fetch(u, { credentials: 'omit', cache: 'no-store' }); } catch (e) { const er = new Error('rete'); er.code = 'NET'; throw er; }
-    try { j = await r.json(); } catch (e) {}
-    if (!r.ok || !j || j.success === false) { const er = new Error((j && j.message) || 'HTTP ' + r.status); er.code = (j && j.code) || 'HTTP' + r.status; throw er; }
-    return (j.responseData || {}).dataset || {};
-  }
-  async function plmAll(wid) {
-    const d1 = await plmDay(wid, 0), meta = d1.meta || {}, all = (d1.records || []).slice();
-    const days = (meta.available_days || []).map(Number).filter(d => d > 0 && d !== +meta.selected_day_n);
-    for (const d of days) { const x = await plmDay(wid, d); all.push(...(x.records || [])); }
-    const seen = new Set();
-    const recs = all.filter(r => { const k = r.id != null ? 'i' + r.id : r.match_id + ':' + r.serie_id; if (seen.has(k)) return false; seen.add(k); return true; });
-    return { recs, series: meta.series || [], two: /double|andata.*ritorno|a_r/i.test(meta.generation_format || '') };
-  }
-  const romeDate = s => { if (!(+s > 0)) return ''; try { return new Date(+s * 1000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); } catch (e) { return ''; } };
-  const hhmm = t => { const n = +t; return n > 0 ? String(Math.floor(n / 100)).padStart(2, '0') + ':' + String(n % 100).padStart(2, '0') : ''; };
-  const cap = t => { t = String(t || '').toLowerCase(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; };
-  const KO_RX = /final|ottav|quart|semi|play/i;
-  const sGroup = (o, name) => { const gm = /gir(?:one|\.)?\s*([A-H])\b/i.exec(name || ''); if (gm) return gm[1].toUpperCase(); return KO_RX.test(name || '') ? null : (GL(o).length <= 1 ? (GL(o)[0] || 'A') : null); };
-  // Applica al torneo i dati letti dal sito. Torneo senza squadre: gironi presi dal sito. Risultati del sito al posto di quelli
-  // inseriti a mano per la stessa coppia (sono quelli ufficiali); le partite ancora da giocare diventano il calendario.
-  function siteApply(o, data) {
-    const off = new Set((o.auto && o.auto.off) || []), recs = data.recs.filter(r => !off.has(+r.serie_id));
-    if (fmtOf(o) !== 'ko') {
-      const by = {}, fill = !GL(o).length;
-      recs.forEach(r => {
-        const g = sGroup(o, r.serie_name); if (!g) return;
-        by[g] = by[g] || [];
-        [r.team1_name, r.team2_name].forEach(n => { n = String(n || '').trim(); if (n && !by[g].some(y => nn(y) === nn(n))) by[g].push(n); });
-      });
-      o.groups = o.groups || {};
-      Object.keys(by).sort().forEach(g => { if (fill ? LET.includes(g) : (o.groups[g] && !o.groups[g].length)) o.groups[g] = by[g].sort((p, q) => p.localeCompare(q, 'it')); });
-    }
-    const res = [], cal = [], xko = [], unk = new Set(), names = allTeams(o), findAll = n => names.find(y => nn(y) === nn(n)) || null;
-    recs.forEach(r => {
-      const m = /^\s*(\d+)\s*[-–:]\s*(\d+)(?:\D+(\d+)\s*[-–:]\s*(\d+))?/.exec(String(r.result == null ? '' : r.result));
-      const ok = !!m && (!r.match_status || r.match_status === 'validated');
-      const date = romeDate(r.data), time = hhmm(r.time), field = String(r.field_name || ''), g = sGroup(o, r.serie_name);
-      if (g && o.groups && o.groups[g]) {
-        const find = n => o.groups[g].find(x => nn(x) === nn(n)), h = find(r.team1_name), a = find(r.team2_name);
-        if (!h || !a) { if (!h) unk.add(r.team1_name); if (!a) unk.add(r.team2_name); return; }
-        if (ok) { const it = { h, a, gh: +m[1], ga: +m[2], site: 1 }; if (+r.day_n > 0) it.dn = +r.day_n; if (date) it.date = date; res.push(it); }
-        else cal.push({ h, a, g, date, time, field, dn: +r.day_n || 0 });
-      } else if (!g) {
-        const h = findAll(r.team1_name), a = findAll(r.team2_name);
-        if (!h || !a) return;   // fase finale con squadre non ancora decise sul sito
-        if (ok) xko.push({ h, a, gf: +m[1], ga: +m[2], pf: m[3] != null ? +m[3] : null, pa: m[4] != null ? +m[4] : null, date: date + (time ? ' ' + time : '') });
-        else cal.push({ h, a, g: '', date, time, field, ph: String(r.serie_name || '').replace(/\s+/g, ' ').trim() });
-      }
-    });
-    o.res = o.res || [];
-    let nuove = 0, agg = 0;
-    res.forEach(it => {
-      const k = pairKey(o, it), i = o.res.findIndex(x => pairKey(o, x) === k);
-      if (i < 0) { o.res.push(it); nuove++; return; }
-      const p = o.res[i]; if (p.h !== it.h || p.gh !== it.gh || p.ga !== it.ga || p.dn !== it.dn) agg++;
-      o.res[i] = it;
-    });
-    nuove += Math.max(0, xko.length - (o.xko || []).length);
-    o.xko = xko.sort((p, q) => (p.date < q.date ? -1 : p.date > q.date ? 1 : 0));
-    o.cal = cal;
-    if (!o.mine) { const tn = (team() || {}).name, me = tn ? allTeams(o).find(y => nn(y) === nn(tn)) : null; if (me) o.mine = me; }
-    return { nuove, agg, unk: [...unk].filter(Boolean) };
-  }
-  // stato della lettura per torneo, solo in memoria: { busy, err, msg }
-  const SYNC = {};
-  const lsKey = id => 'trsync:' + (S.tid || '') + ':' + id;
-  const lastTry = id => { try { return +localStorage.getItem(lsKey(id)) || 0; } catch (e) { return 0; } };
-  const errMsg = e => (e && (e.code === 'NET' || /ORIGIN|FORBIDDEN|HTTP40[13]/i.test(e.code || '')))
-    ? 'auth' : 'other';
-  const nowHM = () => new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-  async function siteSync(id, manual) {
-    const cur = tourList().find(q => q.id === id); if (!cur || !cur.auto || !cur.auto.wid) return;
-    const s = SYNC[id] = SYNC[id] || {}; if (s.busy) return;
-    s.busy = true; if (manual) { s.msg = 'Aggiornamento in corso…'; R(); }
-    try { localStorage.setItem(lsKey(id), String(Date.now())); } catch (e) {}
-    try {
-      const data = await plmAll(cur.auto.wid);
-      const now = tourList().find(q => q.id === id); if (!now) return;
-      const o = clone(now), snap = x => JSON.stringify([x.groups, x.res, x.xko, x.cal, x.mine, x.auto]);
-      o.auto.series = data.series.map(x => ({ id: +x.id, n: String(x.name || '').replace(/\s+/g, ' ').trim() }));
-      const r = siteApply(o, data);
-      o.auto.unk = r.unk;
-      s.err = null;
-      s.msg = 'Aggiornato alle ' + nowHM() + (r.nuove || r.agg ? ' · ' + r.nuove + ' risultati nuovi, ' + r.agg + ' aggiornati.' : ' · nessuna novità.');
-      if (snap(o) !== snap(now)) save(o); else R();
-    } catch (e) {
-      s.err = errMsg(e);
-      s.msg = s.err === 'auth' ? 'Il sito dei risultati non ha ancora autorizzato Rosa 360.' : 'Lettura non riuscita (' + ((e && e.message) || 'errore') + '). Riprovo più tardi.';
-      R();
-    } finally { s.busy = false; }
-  }
-  // lettura in automatico all'apertura del torneo (solo chi può salvare), al massimo ogni 10 minuti
-  function siteAuto(o, mgr) {
-    if (!mgr || X() || !o || !o.auto || !o.auto.wid) return;
-    const s = SYNC[o.id]; if (s && s.busy) return;
-    if (Date.now() - lastTry(o.id) < 10 * 60 * 1000) return;
-    setTimeout(() => siteSync(o.id), 0);
-  }
-  window.trSiteSync = () => { const o = T(); if (o) siteSync(o.id, true); };
-  window.trSiteLink = () => {
-    const cur = T(); if (!cur) return;
-    const link = val('tr-site'), wid = widOf(link);
-    if (!wid) return toast('Non riconosco questo link. Incolla il link della pagina con le giornate del torneo.');
-    const o = clone(cur); o.auto = { url: link, wid, off: [] };
-    try { localStorage.setItem(lsKey(o.id), String(Date.now())); } catch (e) {}   // la lettura parte qui sotto: non anche all'apertura
-    save(o);
-    setTimeout(() => siteSync(o.id, true), 50);
-  };
-  window.trSiteUnlink = () => { const cur = T(); if (!cur) return; const o = clone(cur); delete o.auto; delete o.cal; delete o.xko; delete SYNC[o.id]; save(o); };
-  window.trSiteSer = (sid, on) => {
-    const cur = T(); if (!cur || !cur.auto) return;
-    const o = clone(cur), off = new Set(o.auto.off || []);
-    if (on) off.delete(+sid); else off.add(+sid);
-    o.auto.off = [...off];
-    try { localStorage.setItem(lsKey(o.id), String(Date.now())); } catch (e) {}
-    save(o);
-    setTimeout(() => siteSync(o.id, true), 50);
-  };
-  // squadre dei gironi prese di nuovo dal sito (quando i nomi inseriti a mano non coincidono con quelli del sito)
-  window.trSiteTeams = () => {
-    const cur = T(); if (!cur || !cur.auto) return;
-    const o = clone(cur); GL(o).forEach(g => { o.groups[g] = []; });
-    const s = SYNC[o.id] = SYNC[o.id] || {}; if (s.busy) return;
-    s.busy = true; s.msg = 'Aggiornamento in corso…'; R();
-    plmAll(o.auto.wid).then(data => {
-      // i vecchi risultati prendono il nome scritto come sul sito, così non si doppiano con quelli del sito
-      const canon = {};
-      const r = siteApply(Object.assign(o, { res: [] }), data);
-      if (GL(o).some(g => !o.groups[g].length)) { s.msg = 'Sul sito non trovo tutti i gironi di questo torneo: squadre lasciate come prima.'; return R(); }
-      allTeams(o).forEach(n => { canon[nn(n)] = n; });
-      const keep = (cur.res || []).filter(x => !x.site && canon[nn(x.h)] && canon[nn(x.a)]).map(x => Object.assign({}, x, { h: canon[nn(x.h)], a: canon[nn(x.a)] }));
-      keep.forEach(it => { const k = pairKey(o, it); if (!o.res.some(x => pairKey(o, x) === k)) o.res.push(it); });
-      const all = new Set(Object.keys(canon));
-      o.mine = o.mine && all.has(nn(o.mine)) ? canon[nn(o.mine)] : '';
-      o.auto.unk = r.unk; s.err = null; s.msg = 'Squadre prese dal sito alle ' + nowHM() + '.';
-      save(o);
-    }).catch(e => { s.err = errMsg(e); s.msg = s.err === 'auth' ? 'Il sito dei risultati non ha ancora autorizzato Rosa 360.' : 'Lettura non riuscita.'; R(); })
-      .finally(() => { s.busy = false; });
-  };
-  // torneo nuovo creato direttamente dal sito: formula, gironi e squadre li decide il sito
-  window.trCreateSite = async () => {
-    const w = sw(), link = val('tr-nsite'), wid = widOf(link);
-    if (!wid) return toast('Non riconosco questo link. Incolla il link della pagina con le giornate del torneo.');
-    w.site = link; w.siteMsg = 'Leggo il torneo dal sito…'; R();
-    let data;
-    try { data = await plmAll(wid); } catch (e) {
-      w.siteMsg = errMsg(e) === 'auth' ? 'Il sito dei risultati non ha ancora autorizzato Rosa 360: per ora crea il torneo qui sotto e collegalo al sito più avanti, dalle impostazioni del torneo.' : 'Lettura non riuscita: ' + ((e && e.message) || 'errore') + '.';
-      return R();
-    }
-    const sn = data.series.map(x => String(x.name || ''));
-    const memo = sn.some(n => /gold/i.test(n)) && sn.some(n => /ottav/i.test(n));
-    const base = (sn.find(n => /gir/i.test(n)) || sn[0] || '').replace(/\s*gir(?:one|\.)?\s*[A-H]\b.*$/i, '').replace(/\s+/g, ' ').trim();
-    const name = (w.name || '').trim() || (base ? base.charAt(0) + base.slice(1).toLowerCase() : 'Torneo');
-    const o = { id: newId(), v: 2, fmt: memo ? 'memorial' : 'groups', name, mine: '', legs: data.two ? 2 : 1, q: 0, groups: {}, res: [], ko: {}, force: {}, ov: {}, size: sizeOk(w.size) || teamSize(team()), auto: { url: link, wid, off: [] } };
-    { const h = num(w.half); if (h) o.half = Math.min(h, 60); }
-    o.auto.series = data.series.map(x => ({ id: +x.id, n: String(x.name || '').replace(/\s+/g, ' ').trim() }));
-    const r = siteApply(o, data);
-    if (GLn(o).length === 0) { w.siteMsg = 'Sul sito non ho trovato gironi con squadre. Crea il torneo qui sotto a mano.'; return R(); }
-    if (memo && GLn(o).length !== 4) o.fmt = 'groups';
-    o.auto.unk = r.unk;
-    const s = st(); s.id = o.id; s.v = 'g'; s.g = null; s.sw = null;
-    SYNC[o.id] = { msg: 'Aggiornato alle ' + nowHM() + ' · ' + allTeams(o).length + ' squadre, ' + o.res.length + ' risultati.' };
-    try { localStorage.setItem(lsKey(o.id), String(Date.now())); } catch (e) {}
-    save(o);
-  };
-  function siteCard(o) {
-    const a = o.auto, s = SYNC[o.id] || {};
-    if (!a || !a.wid) return '<div class="card"><b>Risultati automatici dal sito</b><p class="mu" style="white-space:normal">Se il torneo ha un sito con giornate e risultati (per esempio quello dello Sporting Club Mezzana), incolla qui il link della pagina: squadre, calendario e risultati di tutte le squadre si aggiornano da soli ogni volta che apri il torneo.</p>' +
-      '<input id="tr-site" inputmode="url" placeholder="https://…" style="width:100%"><p style="margin:10px 0 0"><button class="p" onclick="trSiteLink()">Collega il sito</button></p></div>';
-    const ser = (a.series || []).length ? '<details style="margin-top:10px"><summary class="mu">Gironi e fasi letti dal sito (' + a.series.length + ')</summary>' +
-      a.series.map(x => '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:6px 0"><input type="checkbox"' + ((a.off || []).includes(x.id) ? '' : ' checked') + ' onchange="trSiteSer(' + (+x.id) + ',this.checked)">' + E(x.n) + '</label>').join('') +
-      '<p class="mu" style="white-space:normal">Togli la spunta a quello che non fa parte di questo torneo.</p></details>' : '';
-    const auth = s.err === 'auth' ? '<p style="white-space:normal;color:var(--dg)"><b>Il centro sportivo deve ancora autorizzare l’app.</b> Il sito prende i risultati da Planimm, che li dà solo ai siti scelti dal centro. Chiedi al centro di aggiungere <b>https://rosa-360.vercel.app</b> ai siti autorizzati del widget: da quel momento l’aggiornamento parte da solo. Nel frattempo puoi usare l’importazione manuale nella scheda Partite.</p>' : '';
-    const unk = (a.unk || []).length ? '<p style="white-space:normal">Squadre del sito che non trovo nei gironi: <b>' + a.unk.map(E).join(', ') + '</b>. Correggi qui sopra i nomi perché siano uguali a quelli del sito, oppure prendi direttamente le squadre del sito.</p><p style="margin:0 0 6px"><button class="s" onclick="trSiteTeams()">Usa le squadre del sito</button></p>' : '';
-    return '<div class="card"><b>Risultati automatici dal sito</b><p class="mu" style="white-space:normal">Collegato a ' + E(hostOf(a.url)) + '. Squadre, calendario e risultati si aggiornano da soli quando apri il torneo.</p>' +
-      '<p style="white-space:normal;margin:8px 0"><b>' + E(s.busy ? 'Aggiornamento in corso…' : (s.msg || 'Non ancora aggiornato.')) + '</b></p>' + auth + unk +
-      '<p style="margin:10px 0 0"><button class="p" onclick="trSiteSync()"' + (s.busy ? ' disabled' : '') + '>Aggiorna ora</button> <button class="s" onclick="trSiteUnlink()">Scollega</button></p>' + ser + '</div>';
-  }
   window.trSaveSettings = () => {
     const cur = T(); if (!cur) return;
     const o = clone(cur), name = val('tr-sn');
@@ -870,10 +668,7 @@
       }
       for (let i = 0; i < ng; i++) body += ta(LET[i], ng === 1 ? 'Squadre (una per riga)' : 'Girone ' + LET[i] + ' (una squadra per riga)');
     }
-    const fromSite = '<div class="card"><h3>Dal sito del torneo</h3><p class="mu" style="white-space:normal">Il torneo ha un sito con giornate e risultati? Incolla il link della pagina: gironi, squadre, calendario e risultati li prende l’app, e poi si aggiornano da soli.</p>' +
-      '<input id="tr-nsite" inputmode="url" placeholder="https://…" style="width:100%" value="' + E(w.site || '') + '"><p style="margin:10px 0 0"><button class="p" onclick="trCreateSite()">Crea dal sito</button></p>' +
-      (w.siteMsg ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(w.siteMsg) + '</b></p>' : '') + '</div>';
-    return fromSite + '<div class="card"><h3>' + 'Nuovo torneo a mano' + '</h3><div class="csl">' + chip('league', 'Campionato') + chip('groups', 'Più gironi') + chip('ko', 'Eliminazione diretta') + chip('memorial', 'Memorial') + '</div>' +
+    return '<div class="card"><h3>Nuovo torneo</h3><div class="csl">' + chip('league', 'Campionato') + chip('groups', 'Più gironi') + chip('ko', 'Eliminazione diretta') + chip('memorial', 'Memorial') + '</div>' +
       '<p class="mu" style="white-space:normal">' + desc + '</p>' +
       '<label for="tr-name">Nome del torneo</label><input id="tr-name" maxlength="80" placeholder="es. Campionato CSI 2026/27" value="' + E(w.name || '') + '" oninput="trSw(\'name\',this.value)">' +
       sizeFields(sizeOk(w.size) || teamSize(team()), w.half, 'trSwSz(this.dataset.n)', 'trSw(\'half\',this.value)', 'tr-hm') +
@@ -898,11 +693,8 @@
       '<div class="row" style="margin-top:8px"><input id="tr-gh" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol casa"' + iv('gh') + '><input id="tr-ga" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol ospite"' + iv('ga') + '></div>' +
       '<div class="row" style="margin-top:8px"><input id="tr-dn" type="number" min="1" max="99" inputmode="numeric" placeholder="Giornata (facoltativa)"' + iv('dn') + '></div><p style="margin:10px 0 0"><button class="p" onclick="trAddRes()">' + (ed ? 'Salva modifica' : 'Salva risultato') + '</button>' + (ed ? ' <button class="s" onclick="trEdCancel()">Annulla</button>' : '') + '</p>' +
       '<p class="mu" style="white-space:normal">' + (two ? 'Andata e ritorno: la stessa coppia con casa e ospite invertiti è un’altra partita; se esiste già lo stesso incontro, viene sostituito.' : 'Se esiste già il risultato di quella coppia, viene sostituito (si gioca solo l’andata).') + '</p></div>' : '';
-    const up = appList(o).filter(r => !r.played && r.g === g);
-    // calendario letto dal sito: partite del girone ancora senza risultato (quelle già nell'app non si ripetono)
-    (o.cal || []).forEach(c => { if (c.g !== g) return; const k = [nn(c.h), nn(c.a)].sort().join('|'); if (up.some(r => [nn(r.h), nn(r.a)].sort().join('|') === k && (!r.date || !c.date || r.date === c.date))) return; if (gres(o, g).some(r => [nn(r.h), nn(r.a)].sort().join('|') === k && legsOf(o) === 1)) return; up.push(c); });
-    up.sort((p, q) => ((p.date || '9') + (p.time || '')) < ((q.date || '9') + (q.time || '')) ? -1 : 1);
-    const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · Girone ' + g : '') + '</h2><div class="card">' + up.map(r => '<div class="trk"><div class="tm"><span>' + E(r.h) + '</span></div><div class="tm"><span>' + E(r.a) + '</span></div><span class="mu">' + E([r.dn ? 'Giornata ' + r.dn : '', dmy(r.date), r.time, r.field ? cap(r.field) : ''].filter(Boolean).join(' · ') || 'data da definire') + '</span></div>').join('') + '</div>' : '';
+    const up = appList(o).filter(r => !r.played && r.g === g).sort((p, q) => (p.date + p.time) < (q.date + q.time) ? -1 : 1);
+    const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · Girone ' + g : '') + '</h2><div class="card">' + up.map(r => '<div class="trk"><div class="tm"><span>' + E(r.h) + '</span></div><div class="tm"><span>' + E(r.a) + '</span></div><span class="mu">' + E([dmy(r.date), r.time].filter(Boolean).join(' · ') || 'data da definire') + '</span></div>').join('') + '</div>' : '';
     const list = gres(o, g).sort((p, q) => (q.date || '') < (p.date || '') ? -1 : (q.date || '') > (p.date || '') ? 1 : 0), man = o.res || [];
     const per = Math.max(1, Math.floor(names.length / 2));
     const rowH = r => {
@@ -930,8 +722,7 @@
       '<p style="margin:10px 0 0"><button class="p" onclick="trImport()">Importa</button></p>' + (st().imp ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(st().imp) + '</b></p>' : '') + '</div>' : '';
     const legend = fmtOf(o) === 'memorial' ? '<div class="tzl"><span><i class="tz z1"></i>1ª–4ª: ottavi Gold-Silver</span><span><i class="tz z2"></i>5ª–8ª: ottavi Bronze-Copper</span></div>'
       : (qOf(o) && hasKo(o) ? '<div class="tzl"><span><i class="tz z1"></i>Qualificate alla fase finale</span></div>' : '');
-    const srcNote = o.auto && o.auto.wid ? '<p class="mu" style="white-space:normal;margin:0 2px 10px">' + ic('refresh') + ' Squadre, calendario e risultati arrivano in automatico da ' + E(hostOf(o.auto.url)) + '.</p>' : '';
-    if (part === 'p') return chips + srcNote + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form + imp;
+    if (part === 'p') return chips + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form + imp;
     // legenda delle zone subito sotto la tabella, prima delle note
     return chips + tbl.replace('</div><p class="mu"', '</div>' + legend + '<p class="mu"') + force + mine;
   }
@@ -1076,7 +867,6 @@
     const comps = x ? '' : '<div class="tcps">' + list.map(o => compCard(o, o.id === s.id)).join('') + (mgr ? '<button class="tcp add" onclick="trNew()">' + ic('plus') + '<b>Nuovo</b></button>' : '') + '</div>';
     const o = T();
     if (!o) return back + '<div class="card mu">Torneo non disponibile.</div>';
-    siteAuto(o, mgr);
     let v = s.v === 'x' ? 'x' : s.v === 'b' ? 'b' : s.v === 'p' ? 'p' : 'g';
     if (v === 'p' && !hasGroups(o)) v = 'b';
     if (v === 'g' && !hasGroups(o)) v = 'b';
@@ -1097,7 +887,7 @@
         (ko ? '<label for="tr-sT">Squadre (una per riga, in ordine di testa di serie)</label><textarea id="tr-sT" rows="8" style="width:100%">' + E((o.teams || []).join('\n')) + '</textarea>'
           : gl.map(g => '<label for="tr-s' + g + '">' + (gl.length > 1 ? 'Girone ' + g + ' (una squadra per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-s' + g + '" rows="6" style="width:100%">' + E(o.groups[g].join('\n')) + '</textarea>').join('')) +
         '<p class="mu" style="white-space:normal">Per correggere il nome di una squadra cambia la riga senza spostarla: i suoi risultati restano. Per aggiungere una squadra che si iscrive dopo, aggiungi una riga. Se togli righe, i risultati di quelle squadre vengono eliminati. Se cambi il nome del torneo, ricordati di usare lo stesso nome nelle partite della squadra.</p><p><button class="p" onclick="trSaveSettings()">Salva modifiche</button></p></div>' +
-        siteCard(o) + mineSel + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">Elimina il torneo</button></p></div>';
+        mineSel + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">Elimina il torneo</button></p></div>';
     } else body = groupsView(o, mgr, v);
     return back + (x ? '<h1 style="margin:4px 2px 12px">' + E(o.name) + '</h1>' : hd + comps) + tabs + body;
   };
