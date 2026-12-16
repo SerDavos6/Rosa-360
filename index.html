@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Rosa 360">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Barlow+Condensed:wght@600;700;800&family=Oswald:wght@500;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&family=Oswald:wght@500;700&display=swap" media="print" onload="this.media='all'">
 <style>
 html{background-color:var(--bg,#0d1014)}
 /* ===== Squadra · nuova interfaccia =====
@@ -99,6 +99,8 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .ic{width:1em;height:1em;vertical-align:-.14em;flex:0 0 auto}.ic.y{color:#f5c518}.ic.r{color:#ff5a5a}
 .crest{width:56px;height:56px;border-radius:14px;object-fit:contain;background:#ffffffee;border:1px solid rgba(15,23,42,.08);padding:4px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:26px;color:#334155}
 .crest.sm{width:40px;height:40px;border-radius:11px;font-size:19px}
+.rs .msd{display:block;margin-top:4px;font-size:11px;color:var(--mu);white-space:nowrap}
+.crest.mpv{position:relative;padding:0!important;overflow:hidden}.crest.mpv .shirt{position:absolute;width:62%;height:62%}.crest.mpv .shirt svg{width:100%;height:100%}.crest.mpv .sh-a{left:4%;top:6%}.crest.mpv .sh-b{right:4%;bottom:6%}
 .crest.xl{width:96px;height:96px;border-radius:50%;font-size:44px;margin:0 auto 10px}
 .crest .ic{width:56%;height:56%;vertical-align:0}
 .scroll{overflow-x:auto}
@@ -336,7 +338,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=41"></script><script src="match-report.js?v=47"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=42"></script><script src="match-report.js?v=49"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -368,7 +370,7 @@ img.rn-lg{background:#fff}
 .rn-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rn-two .rn-go{font-size:14px;padding:0 8px}
 .rn-cnt{text-align:center;font-size:12px;opacity:.85;margin-top:8px}
 `;document.head.append(st)})();</script><script src="tifoso.js?v=19"></script><script src="push.js?v=8"></script><script src="collega.js?v=4"></script>
-<script src="torneo.js?v=33"></script><script src="matchday.js?v=16"></script>
+<script src="torneo.js?v=35"></script><script src="matchday.js?v=16"></script>
 
 <script>
 const POS={P:"Portiere",D:"Difensore",C:"Centrocampista",A:"Attaccante"};
@@ -869,6 +871,7 @@ function impView(t,mgr){
   <div class="card mu">Capitano: ${esc(S.members.find(m=>m.tid===t.id&&m.captain)?.nick||"non ancora scelto")}. Il capitano lo nominano i dirigenti dalla scheda Rosa.</div>
   <p class="mu">Overall = base 55 + gol e assist (pesati per ruolo) + presenze − autogol e cartellini; i portieri perdono punti per i gol subiti.</p>`;
   const sq=mgr?`<h2>Richieste${pend.length?" · "+pend.length:""}</h2>${reqView(t)}${migCard(t)}<div class="card"><b>Logo e colore della squadra</b><div class="row" style="margin-top:8px">${crest(t.logo,ic("ball"))}<input type="file" accept="image/*" onchange="teamLogo(this)"><input type="color" value="${t.color||"#0b7a43"}" onchange="setColor(this.value)" style="max-width:64px;padding:2px;height:42px"></div><div class="row" style="margin-top:10px"><div><b>Colore dello sfondo</b></div><input type="color" value="${t.bg||"#f5f5f5"}" onchange="setBack(this.value)" style="max-width:64px;padding:2px;height:42px"><button class="s" onclick="setBack('')">Ripristina</button></div><p class="mu">Il colore principale viene preso dal logo (puoi cambiarlo col primo selettore); lo sfondo lo scegli tu.</p></div>
+  <div class="card"><b>${ic("ball")} Si gioca di solito a</b><p class="mu" style="margin:4px 0 8px;white-space:normal">Vale per le amichevoli e per le partite di tornei senza formato. Nei tornei creati nell’app il formato lo decide il torneo: moduli, formazione e campo si adattano da soli.</p><div class="seg" role="radiogroup">${SIZES.map(n=>`<button type="button" role="radio" aria-checked="${teamSize(t)===n}" class="${teamSize(t)===n?"on":""}" onclick="setTeamSize(${n})">${n}</button>`).join("")}</div></div>
   <div class="card"><b>${ic("ig")} Instagram della squadra</b><p class="mu" style="margin:4px 0 8px;white-space:normal">Compare come tasto in alto, accanto al nome della squadra: lo vedono giocatori e tifosi.</p><div class="row"><input id="tig" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="60" placeholder="@nomesquadra" value="${igUser(t.ig)?"@"+esc(igUser(t.ig)):""}" style="flex:1"><button class="p" onclick="setTeamIg()">Salva</button></div></div>${shareStyleCard(t)}`:"";
   const seg=mgr?`<div class="seg"><button class="${ps==="io"?"on":""}" onclick="S.ps='io';render()">Il mio profilo</button><button class="${ps==="sq"?"on":""}" onclick="S.ps='sq';render()">Squadra${pend.length?' <i class="dot" style="position:static;display:inline-block;margin-left:6px"></i>':""}</button></div>`:"";
   return seg+(ps==="sq"?sq:io)}
@@ -967,11 +970,12 @@ function calView(t,mgr,home){
   const form=mgr&&S.nm?`<div class="card" id="nmcard"><h3>Nuova partita</h3><div class="row"><input id="md" type="date"><input id="mo" class="oppf" placeholder="Avversario" list="ol" autocomplete="off" oninput="h2hLive(this.value);if(typeof oppType==='function')oppType(this.value)"></div><div id="opp-sug" class="oppf">${typeof oppSugHtml==="function"?oppSugHtml():""}</div><datalist id="ol">${[...new Set(S.matches.filter(x=>x.tid===S.tid&&!isInh(x)).map(x=>x.opp).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join("")}</datalist><div id="h2h-live" class="oppf"></div>
   <div class="row"><div><label for="ml">Luogo (facoltativo)</label><input id="ml" maxlength="300" placeholder="Nome del posto o indirizzo"></div><div><label for="mh">Ora (facoltativa)</label><input id="mh" type="time"></div></div>
   <div class="row"><div><label for="mc">Campo (facoltativo)</label><input id="mc" maxlength="20" placeholder="es. 3"></div></div>
-  ${kindSeg("m",0)}<div id="mkw"><label for="mt">Nome del torneo o campionato</label><input id="mt" list="tl" maxlength="80" placeholder="es. Campionato CSI"><datalist id="tl">${tourNames(tor.filter(n=>n!=="Amichevoli")).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+  ${kindSeg("m",0)}<div id="mkw"><label for="mt">Nome del torneo o campionato</label><input id="mt" list="tl" maxlength="80" placeholder="es. Campionato CSI" oninput="szHint('m',this.value)"><div class="mu" id="mszh" style="margin-top:4px"></div><datalist id="tl">${tourNames(tor.filter(n=>n!=="Amichevoli")).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
   ${phaseFields("m")}</div>
   <div class="oppf"><label>Logo avversario (facoltativo)</label><input type="file" accept="image/*" onchange="oppLogo(this)"><div class="mu" id="lg"></div></div><div class="row" style="margin-top:12px"><button class="p" onclick="addMatch()">Aggiungi</button><button onclick="S.nm=false;logoTmp=null;render()">Annulla</button></div></div>`:"";
-  const row=x=>`<div class="mrow ${x.played?(isInh(x)?"d":x.gf>x.ga?"w":x.gf<x.ga?"l":"d"):"u"}" onclick="S.mid='${x.id}';render()">${(d=>`<div class="db"><b>${d.d}</b>${d.m}</div>`)(dt(x.date))}${crest(x.oppLogo,ic("shield"),"sm")}<div class="mid"><b class="hd">${isInh(x)?"Partitella":"vs "+esc(x.opp)}</b><div class="mu">${esc([kindLbl(x),matchPhase(x)].filter(Boolean).join(" · "))}${x.played?" · "+(x.present||[]).length+" in campo":""}</div><div class="mu">${esc([matchPlace(x),matchDetail(x).time].filter(Boolean).join(" · "))}</div>${(m=>m?`<div class="gold">${ic("trophy")} MVP ${esc(m.m.nick)}</div>`:"")(x.played?mvp(x):null)}</div>
-  <div class="rs">${x.played?`<b class="hd sp ${x.gf>x.ga?"v":x.gf<x.ga?"p":"n"}">${esc(x.gf)}–${esc(x.ga)}</b>`:'<span class="tag">Da giocare</span>'}</div></div>`;
+  const rk=x=>isInh(x)?inhRes(x):x.gf>x.ga?"v":x.gf<x.ga?"p":"n";
+  const row=x=>`<div class="mrow ${x.played?{v:"w",p:"l",n:"d"}[rk(x)]:"u"}" onclick="S.mid='${x.id}';render()">${(d=>`<div class="db"><b>${d.d}</b>${d.m}</div>`)(dt(x.date))}${isInh(x)?`<div class="crest sm mpv">${shirt("a")}${shirt("b")}</div>`:crest(x.oppLogo,ic("shield"),"sm")}<div class="mid"><b class="hd">${isInh(x)?SDN.a+" vs "+SDN.b:"vs "+esc(x.opp)}</b><div class="mu">${esc([kindLbl(x),isInh(x)?inhTag(x):"",matchPhase(x)].filter(Boolean).join(" · "))}</div><div class="mu">${esc([matchPlace(x),matchDetail(x).time].filter(Boolean).join(" · "))}</div>${(m=>m?`<div class="gold">${ic("trophy")} MVP ${esc(m.m.nick)}</div>`:"")(x.played?mvp(x):null)}</div>
+  <div class="rs">${x.played?`<b class="hd sp ${rk(x)}">${esc(x.gf)}–${esc(x.ga)}</b>`:'<span class="tag">Da giocare</span>'}</div></div>`;
   const fm=pl.filter(x=>!isInh(x)).slice(0,5).reverse().map(x=>{const k=x.gf>x.ga?"v":x.gf<x.ga?"p":"n";return `<i class="rb ${k}">${k.toUpperCase()}</i>`}).join("");
   return `${form}${home?nextMatch(all)+(typeof torneoHome==="function"?torneoHome():""):""}
   <div class="tool"><h2>${home?"Ultime partite":"Partite"}</h2>${fm?`<span class="fmq" aria-label="Forma: ultime ${Math.min(5,pl.length)} partite">${fm}</span>`:""}${S.fan&&typeof torneoBtn==="function"?torneoBtn(t,mgr):""}${mgr&&!S.nm?`<button class="p s plus" onclick="openNm()">${ic("plus")} Nuova partita</button>`:""}</div>
@@ -984,19 +988,44 @@ async function addMatch(){
   if(!v("md")){toast("Scegli la data.");return}if(!inh&&!v("mo")){toast("Scrivi l’avversario, oppure scegli Tra di noi.");return}
 if(!fr&&!v("mt")){toast("Scrivi il nome del torneo, oppure scegli Amichevole.");return}
   const pf=fr?{ph:"",dn:0,phx:""}:phaseRead("m");if(!pf)return;
-  const op=S.nmOpp&&S.nmOpp.name===v("mo")?S.nmOpp:null,id=rid()+rid(),match={tid:S.tid,location:v("ml"),field:v("mc"),time:v("mh"),date:v("md"),opp:inh?"Partitella":v("mo"),inh:inh,tourn:fr?"":v("mt"),oppLogo:logoTmp||(op&&/^https:\/\//.test(op.logo||"")?op.logo:"")||(S.matches.filter(x=>x.tid===S.tid&&x.oppLogo&&String(x.opp||"").trim().toLowerCase()===v("mo").toLowerCase()).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).oppLogo||"",played:false,gf:0,ga:0,present:[],stats:{},...pf,...(op?{oppTid:op.id}:{})};
+  const op=S.nmOpp&&S.nmOpp.name===v("mo")?S.nmOpp:null,id=rid()+rid(),match={tid:S.tid,location:v("ml"),field:v("mc"),time:v("mh"),date:v("md"),opp:inh?"Partitella":v("mo"),inh:inh,tourn:fr?"":v("mt"),size:fr&&!inh?kindSize("m"):"",oppLogo:logoTmp||(op&&/^https:\/\//.test(op.logo||"")?op.logo:"")||(S.matches.filter(x=>x.tid===S.tid&&x.oppLogo&&String(x.opp||"").trim().toLowerCase()===v("mo").toLowerCase()).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).oppLogo||"",played:false,gf:0,ga:0,present:[],stats:{},...pf,...(op?{oppTid:op.id}:{})};
   try{await S.db.doc("matches/"+id).set(match);logoTmp=null;S.nmOpp=null;S.nmSug=null;S.mid=id;S.nm=false;
     S.err="";
   }catch(e){S.err="Impossibile creare la partita: verifica la connessione e riprova."}
   render();
 }
+// Formati: calcio a 5, 7, 8 e 11. Il formato di una partita viene dal torneo (scelto quando si crea il torneo),
+// per le amichevoli dalla partita stessa (x.size) e altrimenti dal formato abituale della squadra (t.size, predefinito 5).
+const SIZES=[5,7,8,11];
 const FORMATIONS={
   "3-1":["P","D1","D2","D3","A"],
   "2-2":["P","D1","D2","A1","A2"],
   "1-2-1":["P","D","C1","C2","A"],
-  "4-0":["P","G1","G2","G3","G4"]
+  "4-0":["P","G1","G2","G3","G4"],
+  "2-3-1":0,"3-2-1":0,"3-1-2":0,"2-2-2":0,"3-3":0,"2-1-2-1":0,
+  "3-3-1":0,"3-2-2":0,"2-3-2":0,"2-4-1":0,"3-1-3":0,"4-2-1":0,
+  "4-4-2":0,"4-3-3":0,"3-5-2":0,"4-2-3-1":0,"3-4-3":0,"5-3-2":0,"4-5-1":0,"4-3-1-2":0
 };
-function formationData(x){const f=x.formation||{};const scheme=FORMATIONS[f.scheme]?f.scheme:"3-1";const players=Array.isArray(f.players)?f.players.slice(0,5):[];while(players.length<5)players.push("");return {scheme,players}}
+// etichette dei moduli generati: prima linea difesa, ultima attacco, quelle in mezzo centrocampo
+Object.keys(FORMATIONS).forEach(k=>{if(FORMATIONS[k])return;const ln=k.split('-').map(Number),cnt={},role=i=>i===0?'D':i===ln.length-1?'A':'C';
+  ln.forEach((n,i)=>cnt[role(i)]=(cnt[role(i)]||0)+n);const seen={};FORMATIONS[k]=['P'];
+  ln.forEach((n,i)=>{const r=role(i);for(let j=0;j<n;j++){seen[r]=(seen[r]||0)+1;FORMATIONS[k].push(cnt[r]>1?r+seen[r]:r)}})});
+function schemeSize(k){return String(k).split('-').reduce((a,b)=>a+(+b||0),1)}
+function schemesFor(n){return Object.keys(FORMATIONS).filter(k=>schemeSize(k)===n)}
+function sizeOk(n){return SIZES.includes(+n)?+n:0}
+function sizeLbl(n){return 'Calcio a '+n}
+function teamSize(t){return sizeOk(t&&t.size)||5}
+// torneo configurato con quel nome tra i tornei della squadra (anche il vecchio Memorial, che senza formato è calcio a 5)
+function tournObj(tid,name){const t=S.teams.find(q=>q.id===tid),k=String(name||'').trim().toLowerCase();if(!t||!k)return null;
+  return [...Object.values(t.tourns||{}),t.tourn].find(o=>o&&typeof o==='object'&&String(o.name||'').trim().toLowerCase()===k)||null}
+function tournSize(tid,name){const o=tournObj(tid,name);return o?(sizeOk(o.size)||0):0}
+function matchSize(x){if(!x)return 5;if(x.tourn){const s=tournSize(x.tid,x.tourn);if(s)return s}else if(sizeOk(x.size))return +x.size;
+  return teamSize(S.teams.find(t=>t.id===x.tid))}
+// minuti di un tempo: dal torneo se indicati, altrimenti 25 (45 nel calcio a 11)
+function halfMin(x){const o=x&&x.tourn&&tournObj(x.tid,x.tourn);return (o&&+o.half>0)?+o.half:matchSize(x)===11?45:25}
+function minFor(T,x){const n=matchSize(x),m=(T&&T.minPs)||{};return +m[n]||(n===teamSize(T)&&+(T&&T.minP))||n+2}
+function setTeamSize(n){if(!sizeOk(n))return;const t=S.teams.find(q=>q.id===S.tid);if(t)t.size=+n;S.db.doc("teams/"+S.tid).update({size:+n}).then(()=>toast('Formato aggiornato',true)).catch(()=>toast('Salvataggio non riuscito: riprova.'));render()}
+function formationData(x){const n=matchSize(x),f=x.formation||{};const scheme=FORMATIONS[f.scheme]&&schemeSize(f.scheme)===n?f.scheme:schemesFor(n)[0];const players=Array.isArray(f.players)?f.players.slice(0,n):[];while(players.length<n)players.push("");return {scheme,players,size:n}}
 function formationOptions(x,slot){
   const present=new Set((x.present||[]).map(String));
   const current=formationData(x).players;
@@ -1011,8 +1040,8 @@ function formationCard(x,mgr){
   const present=(x.present||[]).map(String);
   const starters=f.players.filter(Boolean).map(String);
   const bench=matchRoster(x).filter(m=>m.role==='giocatore'&&present.includes(String(m.id))&&!starters.includes(String(m.id)));
-  return `<div class="card"><div class="row"><h3 style="margin:0;flex:1">Formazione iniziale</h3>${mgr?`<select id="formation-scheme" style="max-width:150px" onchange="formationRender('${x.id}',this.value)">${Object.keys(FORMATIONS).map(k=>`<option value="${k}" ${k===f.scheme?'selected':''}>${k}</option>`).join('')}</select>`:`<span class="tag">${esc(f.scheme)}</span>`}</div>
-  <p class="mu">Scegli tra i giocatori presenti: portiere + 4 giocatori di movimento.</p>
+  return `<div class="card"><div class="row"><h3 style="margin:0;flex:1">Formazione iniziale</h3>${mgr?`<select id="formation-scheme" style="max-width:150px" onchange="formationRender('${x.id}',this.value)">${schemesFor(f.size).map(k=>`<option value="${k}" ${k===f.scheme?'selected':''}>${k}</option>`).join('')}</select>`:`<span class="tag">${esc(f.scheme)}</span>`}</div>
+  <p class="mu">${esc(sizeLbl(f.size))}: scegli tra i giocatori presenti il portiere e ${f.size-1} giocatori di movimento.</p>
   <div id="formation-slots" class="formation-grid">${slots}</div>
   <div class="mu" style="margin-top:10px">Panchina: ${bench.length?bench.map(m=>esc(m.name||m.nick)).join(' · '):'nessuno dei presenti è fuori dalla formazione iniziale.'}</div>
   ${mgr?`<button style="margin-top:10px" onclick="formationClear()">Azzera formazione</button>`:''}</div>`;
@@ -1026,13 +1055,13 @@ function formationSlotChanged(id){
 function formationRender(id,scheme){
   const x=S.matches.find(m=>m.id===id);if(!x)return;
   if(scheme&&FORMATIONS[scheme]){
-    const old=formationData(x);x.formation={scheme,players:old.players.slice(0,5)};
+    const old=formationData(x);x.formation={scheme,players:old.players.slice(0,old.size)};
   }
   const holder=document.getElementById('formation-holder');if(holder)holder.innerHTML=formationCard(x,editOn());
   markDirty();
 }
 function formationClear(){document.querySelectorAll('.fi').forEach(e=>e.value='');markDirty()}
-function collectFormation(x){const holder=document.getElementById('formation-holder');if(!holder)return formationData(x);return {scheme:document.getElementById('formation-scheme')?.value||formationData(x).scheme,players:[...holder.querySelectorAll('.fi')].slice(0,5).map(e=>e.value||'')};}
+function collectFormation(x){const holder=document.getElementById('formation-holder');if(!holder)return formationData(x);return {scheme:document.getElementById('formation-scheme')?.value||formationData(x).scheme,players:[...holder.querySelectorAll('.fi')].slice(0,formationData(x).size).map(e=>e.value||'')};}
 
 function shareFormation(id){previewFormation(id)}
 function matchParts(x,mgr){
@@ -1084,7 +1113,7 @@ function matchParts(x,mgr){
   const infoM=`${x.played?risC+presC+sdC:presC+sdC+risC}<div class="card"><div class="idg">${det("Data","cal",x.date?dt(x.date).f:"")}${det("Ora","clock",md.time)}${det("Campo","field",md.field)}</div>${md.location||matchPlace(x)?`<div class="ipl">${ic("pin")}<b>${esc(md.location||matchPlace(x))}</b><button class="s" onclick="openMaps('${x.id}')">${ic("pin")} Maps</button></div>`:""}
   <button class="s edb${S.edet?" on":""}" onclick="S.edet=!S.edet;$('edet').hidden=!S.edet;this.classList.toggle('on',S.edet)">${ic("pen")} Modifica dettagli</button>
   <div id="edet"${S.edet?"":" hidden"}><div class="row match-detail-row"><div><label for="emd">Data</label><input id="emd" type="date" value="${esc(x.date||"")}"></div><div class="oppf"${isInh(x)?' style="display:none"':""}><label for="eop">Avversario</label><input id="eop" maxlength="80" value="${esc(x.opp||"")}"></div></div>
-  ${kindSeg("e",!x.tourn,isInh(x))}<div id="ekw"${x.tourn?"":" hidden"}><label for="etr">Nome del torneo o campionato</label><input id="etr" list="etl" maxlength="80" placeholder="es. Campionato CSI" value="${esc(x.tourn||"")}"><datalist id="etl">${tourNames([...new Set(S.matches.filter(m=>m.tid===x.tid).map(m=>m.tourn).filter(Boolean))]).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+  ${kindSeg("e",!x.tourn,isInh(x),x.size)}<div id="ekw"${x.tourn?"":" hidden"}><label for="etr">Nome del torneo o campionato</label><input id="etr" list="etl" maxlength="80" placeholder="es. Campionato CSI" value="${esc(x.tourn||"")}" oninput="szHint('e',this.value)"><div class="mu" id="eszh" style="margin-top:4px">${x.tourn?esc(sizeLbl(matchSize(x))):""}</div><datalist id="etl">${tourNames([...new Set(S.matches.filter(m=>m.tid===x.tid).map(m=>m.tourn).filter(Boolean))]).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
   ${phaseFields("e",x,false)}</div>
   ${drs.length?`<div class="pc-sub" style="margin-top:14px">Traguardi dei dirigenti</div>${[["elb","Diretta seguita da","lb"]].concat(x.pens?[["epb","Rigori gestiti da","pb"]]:[]).map(([i,l,k])=>`<label for="${i}">${l}</label><select id="${i}" onchange="markDirty()"><option value="">—</option>${drs.map(d=>`<option value="${d.id}"${x[k]===d.id?" selected":""}>${esc(d.nick)}</option>`).join("")}</select>`).join("")}`:""}
   <div class="row match-detail-row"><div><label for="el">Luogo</label><input id="el" maxlength="300" value="${esc(md.location)}"></div><div><label for="eh">Ora</label><input id="eh" type="time" value="${esc(md.time)}"></div></div><div class="row"><div><label for="ec">Campo (facoltativo)</label><input id="ec" maxlength="20" placeholder="es. 3" value="${esc(md.field)}"></div></div>
@@ -1165,7 +1194,7 @@ async function saveMatch(id){
   const efr=kindFriendly("e")||!v("etr"),pf=efr?{ph:"",dn:0,phx:""}:phaseRead("e");if(!pf)return;
   const einh=$("efw")?kindInh("e"):isInh(S.matches.find(m=>m.id===id));
   if(!v("emd")||(!einh&&!v("eop")))return toast("Data e avversario sono obbligatori.");
-  const data={...collectMatch(id),location:v("el"),time:v("eh"),field:v("ec"),date:v("emd"),opp:einh?"Partitella":v("eop"),inh:einh,side:einh?{...((S.matches.find(m=>m.id===id)||{}).side||{}),...sideRead()}:{},tourn:efr?"":v("etr"),...pf},bb=badgeKeys(data.tid);
+  const data={...collectMatch(id),location:v("el"),time:v("eh"),field:v("ec"),date:v("emd"),opp:einh?"Partitella":v("eop"),inh:einh,side:einh?{...((S.matches.find(m=>m.id===id)||{}).side||{}),...sideRead()}:{},tourn:efr?"":v("etr"),size:efr&&!einh?kindSize("e"):"",...pf},bb=badgeKeys(data.tid);
   if(data.oppTid&&data.opp!==S.matches.find(m=>m.id===id).opp)delete data.oppTid;
   {[["elb","lb"],["epb","pb"]].forEach(([i,k])=>{const e=$(i);if(e){if(e.value)data[k]=e.value;else delete data[k]}});}   // traguardi dirigenti (diretta e rigori, correggibili a mano)   // avversario cambiato: cade il collegamento alla squadra iscritta
   // Salvataggio sicuro con più dirigenti: si riparte dalla copia appena letta dal database e si scrivono sopra solo i campi
@@ -1272,4 +1301,4 @@ boot();
 </script><!-- Vercel: visite (Web Analytics) e velocità reale (Speed Insights). Non raccolgono dati personali. -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script><script defer src="/_vercel/speed-insights/script.js"></script>
-<script src="rendering.js?v=16"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=17"></script><script src="navigazione.js?v=2"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
+<script src="rendering.js?v=18"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=18"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=4"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>

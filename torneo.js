@@ -56,6 +56,9 @@
     const id = st().id; return tourList().find(o => o.id === id) || null;
   };
   function fmtText(o) {
+    return sizeLbl(sizeOk(o.size) || teamSize(team())) + ' · ' + fmtText0(o);
+  }
+  function fmtText0(o) {
     const f = fmtOf(o), ng = GLn(o).length;
     if (f === 'memorial') return '4 gironi + Gold, Silver, Bronze, Copper';
     if (f === 'ko') return 'Eliminazione diretta · ' + (o.teams || []).length + ' squadre';
@@ -270,11 +273,12 @@
   window.trOpen = () => { S.tab = 'trn'; S.tr = { v: 'g', id: null }; try { const a = trAuto(); if (a) Object.assign(S.tr, a); } catch (e) {} R(); };
   window.trBack = () => { S.tab = 'home'; R(); };
   window.trList = () => { const s = st(); s.id = null; s.v = 'g'; s.imp = ''; R(); };
-  window.trPick = id => { const s = st(), o = tourList().find(q => q.id === id); if (!o) return; s.id = id; s.v = hasGroups(o) ? 'g' : 'b'; s.g = null; s.imp = ''; R(); };
+  window.trPick = id => { const s = st(), o = tourList().find(q => q.id === id); if (!o) return; s.id = id; s.v = hasGroups(o) ? 'g' : 'b'; s.g = null; s.imp = ''; s.sz = 0; R(); };
   window.trNew = () => { const s = st(); s.v = 'new'; s.id = null; s.sw = s.sw || swDef(); R(); };
-  const swDef = () => ({ fm: 'league', name: '', ng: 2, legs: 1, q: 0, tg: {}, list: '' });
+  const swDef = () => ({ fm: 'league', name: '', ng: 2, legs: 1, q: 0, tg: {}, list: '', size: teamSize(team()), half: '' });
   const sw = () => { const s = st(); return s.sw || (s.sw = swDef()); };
-  window.trSwFm = fm => { const w = sw(); w.fm = fm; if (fm === 'memorial') { w.ng = 4; w.legs = 1; } R(); };
+  window.trSwFm = fm => { const w = sw(); w.fm = fm; if (fm === 'memorial') { w.ng = 4; w.legs = 1; w.size = 5; } R(); };
+  window.trSwSz = n => { const w = sw(); w.size = sizeOk(n) || 5; R(); };
   window.trSwR = (f, v) => { const w = sw(); w[f] = f === 'ng' ? Math.min(8, Math.max(2, +v || 2)) : (+v || 0); R(); };
   window.trSw = (f, v) => { sw()[f] = v; };
   window.trSwG = (g, v) => { sw().tg[g] = v; };
@@ -282,7 +286,8 @@
   window.trCreate = () => {
     const w = sw(), name = (w.name || '').trim();
     if (!name) return toast('Scrivi il nome del torneo.');
-    const o = { id: newId(), v: 2, fmt: w.fm === 'memorial' ? 'memorial' : w.fm === 'ko' ? 'ko' : 'groups', name, mine: '', legs: 1, q: 0, groups: {}, res: [], ko: {}, force: {}, ov: {} };
+    const o = { id: newId(), v: 2, fmt: w.fm === 'memorial' ? 'memorial' : w.fm === 'ko' ? 'ko' : 'groups', name, mine: '', legs: 1, q: 0, groups: {}, res: [], ko: {}, force: {}, ov: {}, size: sizeOk(w.size) || teamSize(team()) };
+    { const h = num(w.half); if (h) o.half = Math.min(h, 60); }
     if (w.fm === 'ko') {
       o.teams = lines(w.list); if (o.teams.length < 2) return toast('Inserisci almeno 2 squadre, una per riga (la prima è la testa di serie n. 1).');
     } else {
@@ -371,6 +376,7 @@
     if (new Set(all).size !== all.length) return toast('Ci sono due squadre con lo stesso nome.');
     const fix = n => ren[norm(n)] || n, has = n => all.includes(norm(n));
     o.name = name;
+    { const z = sizeOk(st().sz) || sizeOk(o.size) || teamSize(team()), h = num(val('tr-shm')); o.size = z; if (h) o.half = Math.min(h, 60); else delete o.half; st().sz = 0; }
     if (fmtOf(o) === 'groups' && document.getElementById('tr-sq')) { const mn = Math.min(...GL(o).map(g => o.groups[g].length)); o.q = Math.min(Math.max(0, num(val('tr-sq')) || 0), mn); }
     const before = (o.res || []).length;
     o.res = (o.res || []).map(r => ({ ...r, h: fix(r.h), a: fix(r.a) })).filter(r => has(r.h) && has(r.a));
@@ -638,6 +644,13 @@
       (mgr ? '<p><button class="p plus" onclick="trNew()">' + ic('plus') + ' Nuovo torneo</button></p>' : '');
   }
 
+  // formato del torneo: calcio a 5, 7, 8 o 11 e minuti per tempo (vuoto = 25, 45 nel calcio a 11)
+  function sizeFields(cur, half, onSize, onHalf, hid) {
+    return '<label>Si gioca a</label><div class="seg" role="radiogroup" id="' + hid + '-sz">' + SIZES.map(n => '<button type="button" role="radio" data-n="' + n + '" aria-checked="' + (n === cur) + '" class="' + (n === cur ? 'on' : '') + '" onclick="' + onSize + '">' + n + '</button>').join('') + '</div>' +
+      '<p class="mu" style="white-space:normal">Le partite di questo torneo useranno da sole i moduli, la formazione e il campo del calcio a ' + cur + '.</p>' +
+      '<label for="' + hid + '">Minuti per tempo (facoltativo)</label><input id="' + hid + '" type="number" min="1" max="60" inputmode="numeric" placeholder="' + (cur === 11 ? 45 : 25) + '" value="' + E(half || '') + '"' + (onHalf ? ' oninput="' + onHalf + '"' : '') + '>';
+  }
+  window.trSetSz = n => { const cur = T(); if (!cur || !sizeOk(n)) return; st().sz = +n; document.querySelectorAll('#tr-shm-sz button').forEach(b => { const on = +b.dataset.n === +n; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); };
   function setupView(canBack) {
     const w = sw(), fm = w.fm;
     const chip = (k, n) => '<button class="chip' + (fm === k ? ' on' : '') + '" onclick="trSwFm(\'' + k + '\')">' + n + '</button>';
@@ -658,6 +671,7 @@
     return '<div class="card"><h3>Nuovo torneo</h3><div class="csl">' + chip('league', 'Campionato') + chip('groups', 'Più gironi') + chip('ko', 'Eliminazione diretta') + chip('memorial', 'Memorial') + '</div>' +
       '<p class="mu" style="white-space:normal">' + desc + '</p>' +
       '<label for="tr-name">Nome del torneo</label><input id="tr-name" maxlength="80" placeholder="es. Campionato CSI 2026/27" value="' + E(w.name || '') + '" oninput="trSw(\'name\',this.value)">' +
+      sizeFields(sizeOk(w.size) || teamSize(team()), w.half, 'trSwSz(this.dataset.n)', 'trSw(\'half\',this.value)', 'tr-hm') +
       '<p class="mu" style="white-space:normal">Per far entrare da sole le partite della tua squadra, usa questo stesso nome nel campo «Torneo / campionato» quando crei le partite. Le squadre si possono aggiungere o correggere più avanti, in Impostazioni.</p>' +
       body + '<p style="margin-top:12px"><button class="p" onclick="trCreate()">Crea il torneo</button>' + (canBack ? ' <button class="s" onclick="trList()">Annulla</button>' : '') + '</p></div>';
   }
@@ -837,7 +851,7 @@
 
   // scheda di una competizione nel selettore in alto
   const compSub = o => hasGroups(o) ? (fmtOf(o) === 'memorial' ? GLn(o).length + ' gironi · fasi finali' : GLn(o).length > 1 ? GLn(o).length + ' gironi' + (hasKo(o) ? ' · fase finale' : '') : (hasKo(o) ? 'Girone · fase finale' : 'Campionato')) : 'Eliminazione diretta';
-  const compCard = (o, on) => '<button class="tcp' + (on ? ' on' : '') + '" onclick="trPick(\'' + E(o.id) + '\')"><span class="tcpk">' + ic('trophy') + (o.mine ? E(o.mine) : 'Torneo') + '</span><b>' + E(o.name) + '</b><span>' + E(compSub(o)) + '</span></button>';
+  const compCard = (o, on) => '<button class="tcp' + (on ? ' on' : '') + '" onclick="trPick(\'' + E(o.id) + '\')"><span class="tcpk">' + ic('trophy') + (o.mine ? E(o.mine) : 'Torneo') + '</span><b>' + E(o.name) + '</b><span>' + E(compSub(o) + ' · a ' + (sizeOk(o.size) || teamSize(team()))) + '</span></button>';
   window.torneoView = function (t, mgr) {
     const x = X(), s = st(), list = x ? [] : tourList();
     const toCal = S.fan ? '<p style="margin:6px 0"><button class="s" onclick="trBack()">' + ic('back') + ' Partite</button></p>' : '';
@@ -868,6 +882,7 @@
         gl.map(g => '<optgroup label="' + (gl.length > 1 ? 'Girone ' + g : 'Squadre') + '">' + o.groups[g].map(n => '<option' + (norm(n) === norm(o.mine) ? ' selected' : '') + '>' + E(n) + '</option>').join('') + '</optgroup>').join('') + '</select>' +
         '<p class="mu" style="white-space:normal">Le partite della tua squadra con torneo «' + E(o.name) + '» entrano da sole nelle classifiche.</p></div>' : '';
       body = '<div class="card"><h3>Modifica il torneo</h3><p class="mu" style="white-space:normal">' + E(fmtText(o)) + '</p><label for="tr-sn">Nome del torneo</label><input id="tr-sn" maxlength="80" value="' + E(o.name) + '">' +
+        sizeFields(sizeOk(st().sz) || sizeOk(o.size) || teamSize(team()), o.half, 'trSetSz(this.dataset.n)', '', 'tr-shm') +
         (fmtOf(o) === 'groups' ? '<label for="tr-sq">Squadre per girone che passano alla fase finale (0 = nessuna)</label><input id="tr-sq" type="number" min="0" max="16" inputmode="numeric" value="' + E(o.q || 0) + '">' : '') +
         (ko ? '<label for="tr-sT">Squadre (una per riga, in ordine di testa di serie)</label><textarea id="tr-sT" rows="8" style="width:100%">' + E((o.teams || []).join('\n')) + '</textarea>'
           : gl.map(g => '<label for="tr-s' + g + '">' + (gl.length > 1 ? 'Girone ' + g + ' (una squadra per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-s' + g + '" rows="6" style="width:100%">' + E(o.groups[g].join('\n')) + '</textarea>').join('')) +
