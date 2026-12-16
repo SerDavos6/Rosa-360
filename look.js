@@ -14,8 +14,8 @@ html[style*="color-scheme: light"]{--sh:0 8px 24px -16px rgba(15,23,42,.28)}
 /* sotto l'intestazione il contenuto sfuma invece di essere tagliato di netto */
 .bar::after{content:"";position:absolute;left:0;right:0;top:100%;height:22px;background:linear-gradient(180deg,var(--glow),color-mix(in srgb,var(--glow) 0%,transparent));pointer-events:none}
 .bar .tn{font:italic 800 23px/1 var(--num);letter-spacing:.01em;text-transform:uppercase}
-.bar .crest{border-radius:50%;padding:2px;background:#fff;box-shadow:0 0 0 2px var(--acf),0 4px 14px -4px color-mix(in srgb,var(--acf) 70%,transparent)}
-.bar .ib{background:color-mix(in srgb,var(--tx) 6%,transparent);border-color:transparent}
+.bar:not(.mbar) .crest{border-radius:50%;padding:2px;background:#fff;box-shadow:0 0 0 2px var(--acf),0 4px 14px -4px color-mix(in srgb,var(--acf) 70%,transparent)}
+.bar:not(.mbar) .ib{background:color-mix(in srgb,var(--tx) 6%,transparent);border-color:transparent}
 .mbar{background:var(--glow)}
 .mtabs{border-top:1px solid var(--line)}
 .mtabs .on{box-shadow:inset 0 -3px 0 var(--acf)}
