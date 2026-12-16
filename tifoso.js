@@ -262,14 +262,17 @@ function teamBar(t){
   // nome grande per intero (si rimpicciolisce se serve, mai spezzato a metà parola); il tasto tema qui non serve: sta già in Aspetto
   return `<header class="bar"><button class="ib" style="border:0" onclick="${F.tour?"fanBack()":"fanHome()"}" aria-label="Indietro">${ic("back")}</button>${crest(t.logo,ic("ball"),"sm")}<div class="tnw"><div class="tn fn">${esc(t.name)}</div>${seasonSelect(t.id)}</div>${typeof teamIgBtn==="function"?teamIgBtn(t):""}<button class="ib${isFav(t.id)?" favon":""}" onclick="fanFav('${t.id}')" aria-label="Preferiti">${ic("star")}</button></header>`}
 function teamHtml(t){
-  const nav=[["home",ic("home"),"Home"],["rosa",ic("users"),"Rosa"],["cls",ic("trophy"),"Classifiche"]];
+  // "Torneo" in basso come nella vista della propria squadra, se la squadra ha tornei
+  const hasTrn=typeof torneoBtn==="function"&&!!torneoBtn(t,false);
+  const nav=[["home",ic("home"),"Home"],...(hasTrn?[["trn",ic("trophy"),"Torneo"]]:[]),["rosa",ic("users"),"Rosa"],["cls",ic("chart"),"Classifiche"]];
+  if(S.tab==="trn"&&!hasTrn)S.tab="home";
   if(!S.browse)nav.push(["imp",ic("user"),"Profilo"]);
   if(S.browse&&S.tab==="imp")S.tab="home";
   const onM=S.tab==="cal"||S.tab==="home",mx=onM&&S.mid?S.matches.find(x=>x.id===S.mid):null;if(onM&&S.mid&&!mx)S.mid=null;
   let head,body,foot="";
   if(mx){const p=matchParts(mx,false);head=p.head;body=p.body;foot=p.foot}
   else{head=teamBar(t);body=({home:homeTab,rosa:rosaView,cal:homeTab,cls:x=>clsView(x),imp:fanProfile,trn:(x,m)=>typeof torneoView==="function"?torneoView(x,m):""}[S.tab]||homeTab)(t,false)}
-  return `${head}<div class="view"><div class="pg">${body}</div></div>${foot}${S.pd?playerModal(S.pd):""}<nav class="bn">${nav.map(([k,i,n])=>`<button class="${S.tab===k?"on":""}" onclick="S.tab='${k}';S.mid=null;S.pd=null;render()"><span>${i}</span>${n}</button>`).join("")}<button onclick="fanHome()"><span>${SRCH}</span>Cerca</button>${S.browse?`<button onclick="fanLeave()"><span>${XI}</span>Chiudi</button>`:""}</nav>`}
+  return `${head}<div class="view"><div class="pg">${body}</div></div>${foot}${S.pd?playerModal(S.pd):""}<nav class="bn">${nav.map(([k,i,n])=>`<button class="${S.tab===k?"on":""}" onclick="${k==="trn"?"S.mid=null;S.pd=null;trOpen()":`S.tab='${k}';S.mid=null;S.pd=null;render()`}"><span>${i}</span>${n}</button>`).join("")}<button onclick="fanHome()"><span>${SRCH}</span>Cerca</button>${S.browse?`<button onclick="fanLeave()"><span>${XI}</span>Chiudi</button>`:""}</nav>`}
 
 window.fanRender=function(){
   const a=$("app"),old=a.querySelector(".view"),oldTop=old?old.scrollTop:0,fx=fxBefore();
