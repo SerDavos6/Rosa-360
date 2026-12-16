@@ -1,4 +1,4 @@
--- Rosa 360 · Pannello amministratore (solo per te) · v3: profili, andamento, attività, loghi avversari
+-- Rosa 360 · Pannello amministratore (solo per te) · v4: profili, andamento, attività, loghi avversari, vedi come la squadra
 -- 1) Sostituisci LA-TUA-EMAIL qui sotto con l'email con cui entri in Rosa 360.
 -- 2) Esegui tutto nel SQL Editor di Supabase. Si può rieseguire senza problemi.
 -- Chi non è nella tabella app_admins riceve solo un errore: non vede nulla.
@@ -177,6 +177,23 @@ end $$;
 
 revoke all on function public.admin_set_opp_logo(text,text,text) from public, anon;
 grant execute on function public.admin_set_opp_logo(text,text,text) to authenticated;
+-- Tutti i dati di una squadra, per vederla dall'app come la vedono loro (sola lettura)
+create or replace function public.admin_team_docs(p_tid text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.app_admins where uid = auth.uid()) then
+    raise exception 'Non autorizzato';
+  end if;
+  return jsonb_build_object(
+    'team',    (select d.data || jsonb_build_object('id', d.id) from docs d where d.collection = 'teams' and d.id = p_tid),
+    'members', coalesce((select jsonb_agg(d.data || jsonb_build_object('id', d.id)) from docs d where d.collection = 'members' and d.data->>'tid' = p_tid), '[]'::jsonb),
+    'matches', coalesce((select jsonb_agg(d.data || jsonb_build_object('id', d.id)) from docs d where d.collection = 'matches' and d.data->>'tid' = p_tid), '[]'::jsonb),
+    'reqs',    coalesce((select jsonb_agg(d.data || jsonb_build_object('id', d.id)) from docs d where d.collection = 'requests' and d.data->>'tid' = p_tid), '[]'::jsonb));
+end $$;
+
+revoke all on function public.admin_team_docs(text) from public, anon;
+grant execute on function public.admin_team_docs(text) to authenticated;
+
 revoke all on function public.admin_check() from public, anon;
 revoke all on function public.admin_overview() from public, anon;
 grant execute on function public.admin_check() to authenticated;
