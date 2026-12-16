@@ -11,9 +11,12 @@ function phaseFields(pre,x,dis){const p=PHASES[x&&x.ph]?x.ph:'',d=dis?'disabled'
   <div id="${pre}pdw" style="display:${p==='G'?'block':'none'}"><label for="${pre}dn">Numero giornata</label><input id="${pre}dn" type="number" min="1" max="99" inputmode="numeric" value="${esc((x&&x.dn)||'')}" ${d}></div>
   <div id="${pre}pxw" style="display:${p&&p!=='G'?'block':'none'}"><label for="${pre}px">Dettaglio (facoltativo)</label><input id="${pre}px" maxlength="30" placeholder="es. Gold, Play Out" value="${esc((x&&x.phx)||'')}" ${d}></div></div>`}
 // Tipo di partita: Amichevole oppure Torneo / campionato. Con Amichevole spariscono torneo e fase (pre = 'm' nuova partita, 'e' modifica).
-function kindSeg(pre,fr,inh){const b=(on,attr,click,n)=>`<button type="button" role="radio" aria-checked="${on}" class="${on?'on':''}" onclick="${click}">${n}</button>`;
+function kindSeg(pre,fr,inh,sz){sz=sizeOk(sz)||teamSize(S.teams.find(t=>t.id===S.tid));const b=(on,attr,click,n)=>`<button type="button" role="radio" aria-checked="${on}" class="${on?'on':''}" onclick="${click}">${n}</button>`;
   return `<label>Tipo di partita</label><div class="seg kseg" id="${pre}ks" role="radiogroup">${b(!!fr,0,`kindSet('${pre}',1)`,'Amichevole')}${b(!fr,0,`kindSet('${pre}',0)`,'Torneo / campionato')}</div>
-  <div id="${pre}fw" data-inh="${inh?1:0}"${fr?'':' hidden'}><div class="seg kseg" id="${pre}vs" role="radiogroup">${b(!inh,0,`vsSet('${pre}',0)`,'Contro un’altra squadra')}${b(!!inh,0,`vsSet('${pre}',1)`,'Tra di noi')}</div></div>`}
+  <div id="${pre}fw" data-inh="${inh?1:0}"${fr?'':' hidden'}><div class="seg kseg" id="${pre}vs" role="radiogroup">${b(!inh,0,`vsSet('${pre}',0)`,'Contro un’altra squadra')}${b(!!inh,0,`vsSet('${pre}',1)`,'Tra di noi')}</div><div class="oppf"><label for="${pre}sz">Si gioca a</label><select id="${pre}sz" onchange="if('${pre}'==='e'&&typeof markDirty==='function')markDirty()">${SIZES.map(n=>`<option value="${n}"${n===sz?' selected':''}>${n} giocatori</option>`).join('')}</select></div></div>`}
+function kindSize(pre){const e=document.getElementById(pre+'sz');return sizeOk(e&&e.value)||teamSize(S.teams.find(t=>t.id===S.tid))}
+// sotto il nome del torneo: il formato che ne deriva
+function szHint(pre,name){const e=document.getElementById(pre+'szh');if(!e)return;const s=tournSize(S.tid,name);e.textContent=s?sizeLbl(s)+', come deciso nel torneo.':name.trim()?sizeLbl(teamSize(S.teams.find(t=>t.id===S.tid)))+' (formato abituale della squadra).':''}
 function segOn(id,i){document.querySelectorAll('#'+id+' button').forEach((b,k)=>{b.classList.toggle('on',k===i);b.setAttribute('aria-checked',k===i)})}
 function kindSet(pre,f){const w=document.getElementById(pre+'kw'),fw=document.getElementById(pre+'fw');if(!w)return;w.hidden=!!f;if(fw)fw.hidden=!f;segOn(pre+'ks',f?0:1);oppVis(pre);
   if(!f){const t=w.querySelector('input');if(t&&!t.value)setTimeout(()=>t.focus(),50)}if(pre==='e'&&typeof markDirty==='function')markDirty()}
@@ -349,7 +352,27 @@ function formationPositions(scheme){return ({
   "2-2":[[.5,.83],[.27,.54],[.73,.54],[.27,.2],[.73,.2]],
   "1-2-1":[[.5,.84],[.5,.58],[.18,.38],[.82,.38],[.5,.14]],
   "4-0":[[.5,.83],[.13,.44],[.38,.36],[.62,.36],[.87,.44]]
-})[scheme]||formationPositions("3-1")}
+})[scheme]||genPositions(scheme)}
+// moduli dal calcio a 7 in su: portiere in basso, linee distribuite fino all'attacco, linee larghe leggermente arcuate
+function genPositions(scheme){const ln=String(scheme).split('-').map(Number);if(!ln.every(n=>n>0))return formationPositions("3-1");
+  const out=[[.5,.87]],L=ln.length,top=.13,bot=ln.reduce((a,b)=>a+b,1)>=11?.68:.64;
+  ln.forEach((n,i)=>{const y=L===1?.4:bot-(bot-top)*i/(L-1),gap=n>1?Math.min(.8/(n-1),.34):0;
+    for(let j=0;j<n;j++){const o=j-(n-1)/2;out.push([.5+o*gap,y+(n>3?Math.abs(o)*.025:0)])}});
+  return out}
+// grandezza delle maglie: più giocatori, maglie più piccole
+function fxScale(n){return ({5:1,7:.8,8:.74,11:.6})[n]||1}
+// linee del campo: calcetto per il calcio a 5, campo da calcio con aree di rigore per gli altri formati
+function pitchLines(ctx,px,py,pw,ph,color,width,n){
+  if(!n||n===5)return futsalLines(ctx,px,py,pw,ph,color,width);
+  const cx=px+pw/2,ins=24,iw=pw-ins*2,big=n===11,bw=iw*(big?.6:.52),bd=ph*(big?.15:.14),gw=iw*.28,gd=ph*.055;
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.strokeRect(px+ins,py+ins,iw,ph-ins*2);
+  ctx.beginPath();ctx.moveTo(px+ins,py+ph/2);ctx.lineTo(px+pw-ins,py+ph/2);ctx.stroke();ctx.beginPath();ctx.arc(cx,py+ph/2,big?95:85,0,Math.PI*2);ctx.stroke();
+  ctx.strokeRect(cx-bw/2,py+ins,bw,bd);ctx.strokeRect(cx-bw/2,py+ph-ins-bd,bw,bd);
+  if(big){ctx.strokeRect(cx-gw/2,py+ins,gw,gd);ctx.strokeRect(cx-gw/2,py+ph-ins-gd,gw,gd);
+    ctx.beginPath();ctx.arc(cx,py+ins+bd*.72,70,Math.PI*.2,Math.PI*.8);ctx.stroke();ctx.beginPath();ctx.arc(cx,py+ph-ins-bd*.72,70,Math.PI*1.2,Math.PI*1.8);ctx.stroke()}
+  ctx.fillStyle=color;for(const y of [py+ph/2,py+ins+bd*.72,py+ph-ins-bd*.72]){ctx.beginPath();ctx.arc(cx,y,7,0,Math.PI*2);ctx.fill()}
+  ctx.strokeRect(cx-55,py+ins-20,110,20);ctx.strokeRect(cx-55,py+ph-ins,110,20);
+}
 function fitFormationName(ctx,name,maxWidth,maxSize=29,minSize=17){let size=maxSize;while(size>minSize){ctx.font=`700 ${size}px Oswald, sans-serif`;if(ctx.measureText(name).width<=maxWidth)return size;size--}return minSize}
 function fxRgb(h){h=String(h||'#000000').replace('#','');if(h.length===3)h=[...h].map(c=>c+c).join('');const n=parseInt(h,16)||0;return [n>>16&255,n>>8&255,n&255]}
 function fxMix(h,t,a){const p=fxRgb(h),q=fxRgb(t);return 'rgb('+p.map((v,i)=>Math.round(v+(q[i]-v)*a)).join(',')+')'}
@@ -402,8 +425,8 @@ function futsalLines(ctx,px,py,pw,ph,color,width){
   ctx.strokeRect(cx-60,py+ins-22,120,22);ctx.strokeRect(cx-60,py+ph-ins,120,22);
 }
 function drawStarters(ctx,x,P,area,w,o){
-  const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],pos=formationPositions(f.scheme);
-  f.players.forEach((id,i)=>{const m=id&&mbr(x,id);if(!m||!pos[i])return;const cx=area.x+area.w*pos[i][0],cy=area.y+area.h*pos[i][1];jerseyCard(ctx,m,cx,cy-w*.62,w,P,{...o,keeper:labels[i]==='P'})});
+  const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],pos=formationPositions(f.scheme),k=fxScale(f.size);w=w*k;
+  f.players.forEach((id,i)=>{const m=id&&mbr(x,id);if(!m||!pos[i])return;const cx=area.x+area.w*pos[i][0],cy=area.y+area.h*pos[i][1];jerseyCard(ctx,m,cx,cy-w*.62,w,P,{...o,keeper:labels[i]==='P',...(k<1?{maxW:Math.min(w*1.6,area.w/(Math.max(...f.scheme.split('-').map(Number))+.3)),size:Math.round(w*.2)}:{})})});
 }
 function drawBench(ctx,bench,P,top,o={}){
   if(!bench.length)return top;const W=1080,ink=o.ink||P.text;
@@ -425,15 +448,15 @@ async function formationStoryBlob(x,options={}){
     formationHeader(ctx,x,team,P,logos,140,P.text);
     const px=80,py=420,pw=920,ph=980;ctx.save();reportRoundRect(ctx,px,py,pw,ph,30);ctx.clip();for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#1c6340':'#21704a';ctx.fillRect(px,py+i*ph/10,pw,ph/10+1)}
     const v=ctx.createRadialGradient(W/2,py+ph/2,200,W/2,py+ph/2,720);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=v;ctx.fillRect(px,py,pw,ph);
-    futsalLines(ctx,px,py,pw,ph,'rgba(255,255,255,.75)',5);ctx.restore();
+    pitchLines(ctx,px,py,pw,ph,'rgba(255,255,255,.75)',5,formationData(x).size);ctx.restore();
     drawStarters(ctx,x,P,{x:px,y:py,w:pw,h:ph},172,{});
     drawBench(ctx,bench,P,1470);formationFooter(ctx,P.accent);
   }else if(layout==='lavagna'){
     ctx.fillStyle=P.text;ctx.globalAlpha=.07;for(let gx=30;gx<W;gx+=44)for(let gy=30;gy<H;gy+=44){ctx.beginPath();ctx.arc(gx,gy,2,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
     formationHeader(ctx,x,team,P,logos,140,P.text);
     const px=60,py=420,pw=960,ph=1000,f=formationData(x);
-    ctx.save();ctx.globalAlpha=.1;ctx.fillStyle=P.accent;ctx.textAlign='center';ctx.font='700 420px Oswald, sans-serif';ctx.fillText(f.scheme,W/2,py+ph/2+150);ctx.restore();
-    ctx.save();ctx.setLineDash([18,14]);futsalLines(ctx,px,py,pw,ph,fxMix(P.text,bg,.7),4);ctx.restore();
+    ctx.save();ctx.globalAlpha=.1;ctx.fillStyle=P.accent;ctx.textAlign='center';const fs=fitFormationName(ctx,f.scheme,940,420,160);ctx.font='700 '+fs+'px Oswald, sans-serif';ctx.fillText(f.scheme,W/2,py+ph/2+fs*.36);ctx.restore();
+    ctx.save();ctx.setLineDash([18,14]);pitchLines(ctx,px,py,pw,ph,fxMix(P.text,bg,.7),4,f.size);ctx.restore();
     drawStarters(ctx,x,P,{x:px,y:py,w:pw,h:ph},176,{plate:P.accent,ink:fxContrast(P.accent)});
     drawBench(ctx,bench,P,1490);formationFooter(ctx,P.accent);
   }else if(layout==='spogliatoio'){
@@ -441,11 +464,13 @@ async function formationStoryBlob(x,options={}){
     const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,'rgba(0,0,0,.35)');shade.addColorStop(.4,'rgba(0,0,0,0)');shade.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
     formationHeader(ctx,x,team,P,logos,140,P.text);
     const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],slots=f.players.map((id,i)=>({m:id&&mbr(x,id),label:labels[i]})).filter(s=>s.m);
-    const rails=[[560,slots.slice(0,3)],[1010,slots.slice(3,5)]];
+    // calcio a 5: 3 + 2 appesi; formati più grandi: 4 per sbarra, maglie più piccole
+    const per=slots.length>5?4:3,nr=Math.max(1,Math.ceil(slots.length/per)),step=nr<=2?450:Math.min(450,900/nr),sk=Math.min(per===4?.82:1,nr<=2?1:(step-40)/400);
+    const rails=Array.from({length:nr},(_,r)=>[560+r*step,slots.slice(r*per,r*per+per)]);
     for(const [ry,row] of rails){if(!row.length)continue;ctx.fillStyle=fxMix(P.accent,'#000000',.2);reportRoundRect(ctx,90,ry-9,900,18,9);ctx.fill();ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(100,ry-6,880,4);
-      const gap=320,x0=W/2-(row.length-1)*gap/2;row.forEach((s,i)=>{const cx=x0+i*gap,w=230,top=ry+64;
+      const gap=per===4?235:320,x0=W/2-(row.length-1)*gap/2;row.forEach((s,i)=>{const cx=x0+i*gap,w=230*sk,top=ry+64*sk;
         ctx.strokeStyle='#c9ccd1';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.arc(cx,ry+4,16,Math.PI,Math.PI*2.4);ctx.stroke();ctx.beginPath();ctx.moveTo(cx,ry+22);ctx.lineTo(cx-w*.38,top+10);ctx.moveTo(cx,ry+22);ctx.lineTo(cx+w*.38,top+10);ctx.stroke();ctx.lineCap='butt';
-        jerseyCard(ctx,s.m,cx,top,w,P,{keeper:s.label==='P',role:formationRoleName(s.label),size:34,maxW:290})})}
+        jerseyCard(ctx,s.m,cx,top,w,P,{keeper:s.label==='P',role:formationRoleName(s.label),size:Math.round(34*Math.max(sk,.7)),maxW:gap-20})})}
     drawBench(ctx,bench,P,1500);formationFooter(ctx,P.accent);
   }else if(layout==='lista'){
     // Elenco stile TV: numero di maglia, nome e ruolo dei cinque titolari, panchina sotto
@@ -453,37 +478,42 @@ async function formationStoryBlob(x,options={}){
     formationHeader(ctx,x,team,P,logos,140,P.text);
     const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],rows=f.players.map((id,i)=>({m:id&&mbr(x,id),label:labels[i]})).filter(s=>s.m);
     ctx.textAlign='left';ctx.fillStyle=P.accent;ctx.font='700 30px Oswald, sans-serif';if('letterSpacing' in ctx)ctx.letterSpacing='8px';ctx.fillText('TITOLARI · '+f.scheme,90,455);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
-    rows.forEach((s,i)=>{const y=485+i*172,ink=fxContrast(P.accent);
-      ctx.fillStyle='rgba(255,255,255,.07)';reportRoundRect(ctx,80,y,920,150,28);ctx.fill();
-      ctx.fillStyle=s.label==='P'?P.keeper:P.accent;reportRoundRect(ctx,80,y,170,150,28);ctx.fill();
-      ctx.fillStyle=s.label==='P'?fxContrast(P.keeper):ink;ctx.textAlign='center';ctx.font='700 96px Oswald, sans-serif';ctx.fillText(s.m.num||'–',165,y+112);
-      ctx.textAlign='left';ctx.fillStyle=P.text;const nm=(s.m.nick||s.m.name||'').toUpperCase();ctx.font=`700 ${fitFormationName(ctx,nm,560,72,36)}px Oswald, sans-serif`;ctx.fillText(nm+(s.m.captain?' ©':''),290,y+92);
-      ctx.globalAlpha=.7;ctx.font='500 28px Oswald, sans-serif';ctx.fillText(formationRoleName(s.label).toUpperCase(),292,y+130);ctx.globalAlpha=1});
+    // con più di 5 titolari le righe si stringono per stare tutte prima della panchina
+    const rh=Math.min(172,Math.floor(900/Math.max(5,rows.length))),bh=rh-22,z=bh/150;
+    rows.forEach((s,i)=>{const y=485+i*rh,ink=fxContrast(P.accent);
+      ctx.fillStyle='rgba(255,255,255,.07)';reportRoundRect(ctx,80,y,920,bh,28*z);ctx.fill();
+      ctx.fillStyle=s.label==='P'?P.keeper:P.accent;reportRoundRect(ctx,80,y,170,bh,28*z);ctx.fill();
+      ctx.fillStyle=s.label==='P'?fxContrast(P.keeper):ink;ctx.textAlign='center';ctx.font=`700 ${Math.round(96*z)}px Oswald, sans-serif`;ctx.fillText(s.m.num||'–',165,y+112*z);
+      ctx.textAlign='left';ctx.fillStyle=P.text;const nm=(s.m.nick||s.m.name||'').toUpperCase();ctx.font=`700 ${fitFormationName(ctx,nm,560,Math.round(72*z),Math.round(36*Math.max(z,.75)))}px Oswald, sans-serif`;ctx.fillText(nm+(s.m.captain?' ©':''),290,y+(z<1?bh*.68:92));
+      // righe strette: il ruolo va a destra sulla stessa riga del nome
+      ctx.globalAlpha=.7;ctx.font=`500 ${Math.round(28*Math.max(z,.8))}px Oswald, sans-serif`;if(z<1){ctx.textAlign='right';ctx.fillText(formationRoleName(s.label).toUpperCase(),975,y+bh*.66);ctx.textAlign='left'}else ctx.fillText(formationRoleName(s.label).toUpperCase(),292,y+130);ctx.globalAlpha=1});
     drawBench(ctx,bench,P,1400,{max:6});formationFooter(ctx,P.accent,1850);
   }else if(layout==='carte'){
     // Cinque carte in stile figurina: overall, ruolo, foto o iniziale, soprannome
     const glow=ctx.createRadialGradient(W/2,H/2,60,W/2,H/2,1100);glow.addColorStop(0,P.accent);glow.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.25;ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;
     formationHeader(ctx,x,team,P,logos,140,P.text);
     const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],slots=f.players.map((id,i)=>({m:id&&mbr(x,id),label:labels[i]})).filter(s=>s.m);
-    const top=slots.slice(0,Math.min(3,slots.length)),bot=slots.slice(3),cw=290,ch=410;
+    // calcio a 5: 3 + 2 carte; formati più grandi: righe da 4 con carte rimpicciolite
+    const per=slots.length>5?4:3,nr=Math.max(1,Math.ceil(slots.length/per)),cz=nr<=2?1:Math.min(1,880/(nr*450)),cw=290,ch=410,rowsC=Array.from({length:nr},(_,r)=>slots.slice(r*per,r*per+per));
     const card=async(s,cx,cy)=>{const m=s.m,x0=cx-cw/2,g=ctx.createLinearGradient(x0,cy,x0+cw,cy+ch),c=s.label==='P'?P.keeper:P.accent;g.addColorStop(0,fxMix(c,'#ffffff',.25));g.addColorStop(1,fxMix(c,'#000000',.35));
       ctx.save();ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=30;ctx.shadowOffsetY=12;ctx.fillStyle=g;reportRoundRect(ctx,x0,cy,cw,ch,34);ctx.fill();ctx.restore();ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=4;reportRoundRect(ctx,x0,cy,cw,ch,34);ctx.stroke();
       const ink=fxContrast(c),o=m.tid&&typeof ovr==='function'&&m.role==='giocatore'?ovr(m):'';ctx.fillStyle=ink;ctx.textAlign='left';ctx.font='700 70px Oswald, sans-serif';ctx.fillText(o,x0+24,cy+82);ctx.font='700 30px Oswald, sans-serif';ctx.fillText(s.label,x0+28,cy+120);
       if(typeof drawAv==='function')await drawAv(ctx,m,cx+40,cy+120,78,{...P,accent:ink});
       ctx.textAlign='center';const nm=(m.nick||m.name||'').toUpperCase();ctx.font=`700 ${fitFormationName(ctx,nm,cw-40,46,24)}px Oswald, sans-serif`;ctx.fillText(nm,cx,cy+278);
       ctx.fillRect(x0+40,cy+300,cw-80,3);ctx.font='700 64px Oswald, sans-serif';ctx.fillText(m.num?'#'+m.num:'',cx,cy+380);if(m.captain){ctx.font='700 34px Oswald, sans-serif';ctx.textAlign='right';ctx.fillText('©',x0+cw-22,cy+50)}};
-    for(let i=0;i<top.length;i++)await card(top[i],W/2+(i-(top.length-1)/2)*320,450);
-    for(let i=0;i<bot.length;i++)await card(bot[i],W/2+(i-(bot.length-1)/2)*320,900);
+    for(let r=0;r<rowsC.length;r++){const row=rowsC[r],gap=per===4?240:320,y=450+r*450*cz;
+      for(let i=0;i<row.length;i++){const cx=W/2+(i-(row.length-1)/2)*gap;const k=Math.min(cz,per===4?.78:1);ctx.save();ctx.translate(cx,y);ctx.scale(k,k);ctx.translate(-cx,-y);await card(row[i],cx,y);ctx.restore()}}
     drawBench(ctx,bench,P,1400,{max:6});formationFooter(ctx,P.accent,1850);
   }else if(layout==='minimal'){
     // Essenziale: modulo enorme e nomi in colonna, niente disegni
     ctx.textAlign='center';ctx.fillStyle=P.accent;ctx.font='700 30px Oswald, sans-serif';if('letterSpacing' in ctx)ctx.letterSpacing='10px';ctx.fillText('FORMAZIONE',W/2,170);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
-    const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'];ctx.fillStyle=P.text;ctx.font='700 300px Oswald, sans-serif';ctx.fillText(f.scheme,W/2,470);
+    const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'];ctx.fillStyle=P.text;ctx.font='700 '+fitFormationName(ctx,f.scheme,960,300,150)+'px Oswald, sans-serif';ctx.fillText(f.scheme,W/2,470);
     const vs=((team.name||'')+'  vs  '+(x.opp||'')).toUpperCase();ctx.font=`700 ${fitFormationName(ctx,vs,940,52,28)}px Oswald, sans-serif`;ctx.fillText(vs,W/2,570);
     ctx.globalAlpha=.7;ctx.font='500 28px Oswald, sans-serif';ctx.fillText(reportFit(ctx,[dt(x.date).f,x.time?'ORE '+x.time:'',matchPlace(x)].filter(Boolean).join('   ·   ').toUpperCase(),920),W/2,620);ctx.globalAlpha=1;
     ctx.fillStyle=P.accent;ctx.fillRect(W/2-60,660,120,6);
-    f.players.forEach((id,i)=>{const m=id&&mbr(x,id);if(!m)return;const y=790+i*150;ctx.fillStyle=P.text;const nm=(m.nick||m.name||'').toUpperCase()+(m.captain?' ©':'');ctx.font=`700 ${fitFormationName(ctx,nm,900,96,44)}px Oswald, sans-serif`;ctx.fillText(nm,W/2,y);
-      ctx.fillStyle=P.accent;ctx.font='500 26px Oswald, sans-serif';if('letterSpacing' in ctx)ctx.letterSpacing='6px';ctx.fillText([m.num?'#'+m.num:'',formationRoleName(labels[i])].filter(Boolean).join('  ·  ').toUpperCase(),W/2,y+42);if('letterSpacing' in ctx)ctx.letterSpacing='0px'});
+    const on=f.players.map((id,i)=>[id&&mbr(x,id),i]).filter(a=>a[0]),sp=Math.min(150,Math.floor(760/Math.max(5,on.length))),mz=sp/150;
+    on.forEach(([m,i],j)=>{const y=790+j*sp;ctx.fillStyle=P.text;const cmp=mz<.8,nm=(cmp&&m.num?'#'+m.num+'  ':'')+(m.nick||m.name||'').toUpperCase()+(m.captain?' ©':'');ctx.font=`700 ${fitFormationName(ctx,nm,900,cmp?Math.round(sp*.66):96,cmp?24:44)}px Oswald, sans-serif`;ctx.fillText(nm,W/2,y);if(cmp)return;
+      ctx.fillStyle=P.accent;ctx.font=`500 ${Math.round(26*Math.max(mz,.8))}px Oswald, sans-serif`;if('letterSpacing' in ctx)ctx.letterSpacing='6px';ctx.fillText([m.num?'#'+m.num:'',formationRoleName(labels[i])].filter(Boolean).join('  ·  ').toUpperCase(),W/2,y+Math.round(42*Math.max(mz,.75)));if('letterSpacing' in ctx)ctx.letterSpacing='0px'});
     if(bench.length){ctx.fillStyle=P.text;ctx.globalAlpha=.75;ctx.font='500 30px Oswald, sans-serif';wrapReport(ctx,'PANCHINA:  '+bench.map(m=>(m.nick||m.name||'').toUpperCase()).join('  ·  '),920).slice(0,3).forEach((l,i)=>ctx.fillText(l,W/2,1580+i*44));ctx.globalAlpha=1}
     formationFooter(ctx,P.accent,1850);
   }else{
@@ -667,8 +697,8 @@ async function resultStoryBlob(x,options={}){if(isInh(x))x={...x,opp:'Scuri',opp
     else{const glow=ctx.createRadialGradient(W/2,0,60,W/2,0,1100);glow.addColorStop(0,P.accent);glow.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.35;ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1}
     formationHeader(ctx,x,team,P,logos,140,P.text,true,kick);
     if(!chalk){ctx.save();reportRoundRect(ctx,px,py,pw,ph,30);ctx.clip();for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#1c6340':'#21704a';ctx.fillRect(px,py+i*ph/10,pw,ph/10+1)}
-      const v=ctx.createRadialGradient(W/2,cy,200,W/2,cy,720);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=v;ctx.fillRect(px,py,pw,ph);futsalLines(ctx,px,py,pw,ph,'rgba(255,255,255,.75)',5);ctx.restore()}
-    else{ctx.save();ctx.setLineDash([18,14]);futsalLines(ctx,px,py,pw,ph,fxMix(P.text,bg,.7),4);ctx.restore()}
+      const v=ctx.createRadialGradient(W/2,cy,200,W/2,cy,720);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=v;ctx.fillRect(px,py,pw,ph);pitchLines(ctx,px,py,pw,ph,'rgba(255,255,255,.75)',5,isInh(x)?5:matchSize(x));ctx.restore()}
+    else{ctx.save();ctx.setLineDash([18,14]);pitchLines(ctx,px,py,pw,ph,fxMix(P.text,bg,.7),4,isInh(x)?5:matchSize(x));ctx.restore()}
     const pt=chalk?py+325:py+290;ctx.save();ctx.globalAlpha=chalk?.88:1;ctx.fillStyle=chalk?bg:'rgba(8,10,12,.55)';reportRoundRect(ctx,120,pt,840,py+ph-30-pt,28);ctx.fill();ctx.restore();
     if(chalk){drawScore(ctx,R,P,W/2,py+230,240,P.text);drawPill(ctx,O,W/2,py+290,32)}
     else{ctx.fillStyle='rgba(8,10,12,.8)';reportRoundRect(ctx,170,py+25,740,210,34);ctx.fill();ctx.strokeStyle=P.accent;ctx.lineWidth=4;ctx.stroke();drawScore(ctx,R,P,W/2,py+190,170,P.text);drawPill(ctx,O,W/2,py+235,30)}
@@ -861,11 +891,11 @@ function liveUndo(id){lvApply(id,d=>{const e=d.events.pop();if(!e)return;
   else lvDec(d.stats[e.p],e.k)});LIVE.p=null;LIVE.assist=false;rq()}
 function liveEnd(id){ask({title:'Fine partita?',msg:'La partita viene segnata come giocata con il risultato attuale.',ok:'Fine partita',fn:()=>{lvApply(id,d=>{d.played=true});liveClockStop(id);S.fp=id;S.fpSel=null;setTimeout(render,0)}})}
 // Fine primo tempo: ferma il cronometro e segna l'intervallo (ht:{t,b,m}); primo tempo 0–25, secondo tempo 25–50.
-function liveHalf(id){ask({title:'Fine primo tempo?',msg:'Il cronometro si ferma e si porta a 25:00. Con “Inizio 2° tempo” riparte da 25:00 fino a 50:00.',ok:'Fine 1° tempo',fn:()=>{
+function liveHalf(id){const x0=S.matches.find(m=>m.id===id),hm=halfMin(x0);ask({title:'Fine primo tempo?',msg:`Il cronometro si ferma e si porta a ${hm}:00. Con “Inizio 2° tempo” riparte da ${hm}:00 fino a ${hm*2}:00.`,ok:'Fine 1° tempo',fn:()=>{
   // il secondo tempo parte sempre da 25:00, anche se il primo è finito prima o dopo
-  const x=S.matches.find(m=>m.id===id);if(!x)return;lvClockSet(id,{base:LVHALF,since:null});
-  lvApply(id,d=>{d.ht={t:lvNow(),b:LVHALF,m:LVHALF/60000}});toast('Fine primo tempo',true)}})}
-const LVHALF=25*60000;   // durata di un tempo: 25 minuti
+  const x=S.matches.find(m=>m.id===id);if(!x)return;const H=halfMin(x)*60000;lvClockSet(id,{base:H,since:null});
+  lvApply(id,d=>{d.ht={t:lvNow(),b:H,m:H/60000}});toast('Fine primo tempo',true)}})}
+// durata di un tempo: halfMin(x) minuti (25, 45 nel calcio a 11, o quanto indicato nel torneo)
 function liveHalfUndo(id){ask({title:'Annullare la fine del primo tempo?',msg:'La partita torna al primo tempo. Gli eventi in cronaca restano.',ok:'Annulla fine 1° tempo',fn:()=>lvApply(id,d=>{d.ht=null})})}
 // In che tempo siamo: 1 = primo tempo, 'int' = intervallo, 2 = secondo tempo.
 const lvHalf=x=>!x.ht?1:(x.clock&&x.clock.since)||lvElapsed(x)>(+x.ht.b||0)+999?2:'int';
@@ -886,7 +916,7 @@ function liveLog(x){
   const row=(e,i)=>'<li class="lve'+(ed?' lved" role="button" tabindex="0" aria-label="Correggi evento" onclick="evEdit(\''+x.id+'\','+i+')':'')+'"><div class="lvc l">'+(mine(e)?txt(e):'')+'</div><span class="lvm">'+(e.m&&!nomin?e.m+"'":'•')+'</span><div class="lvc r">'+(mine(e)?'':txt(e))+'</div>'+(ed?'<span class="lvpen">'+ic('pen')+'</span>':'')+'</li>';
   // Cronaca divisa per tempi (dal più recente): "2° tempo" sopra, "1° tempo" sotto con il risultato all'intervallo.
   // Partite passate senza il tasto "Fine 1° tempo": si dividono col minuto (fino al 25' primo tempo, dal 26' secondo).
-  const ht=x.ht,old=!ht&&x.played&&!nomin&&ev.some(e=>e.m),first=e=>old?!(+e.m>LVHALF/60000):!ht||!e.t||e.t<=ht.t;let items;
+  const ht=x.ht,old=!ht&&x.played&&!nomin&&ev.some(e=>e.m),first=e=>old?!(+e.m>halfMin(x)):!ht||!e.t||e.t<=ht.t;let items;
   if(!ht&&!old)items=ev.map(row).reverse();
   else{let hg=0,ha=0;const h1=[],h2=[];ev.forEach((e,i)=>{if(first(e)){if(e.k==='g')hg++;else if(e.k==='opp'||e.k==='og')ha++;h1.push(row(e,i))}else h2.push(row(e,i))});
     const hd=(t,sc)=>'<li class="lvht"><span>'+t+'</span>'+(sc?'<b>'+sc+'</b>':'')+'</li>';
