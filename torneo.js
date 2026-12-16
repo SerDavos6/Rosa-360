@@ -989,7 +989,7 @@
   const compCard = (o, on) => '<button class="tcp' + (on ? ' on' : '') + '" onclick="trPick(\'' + E(o.id) + '\')"><span class="tcpk">' + ic('trophy') + (o.mine ? E(o.mine) : 'Torneo') + '</span><b>' + E(o.name) + '</b><span>' + E(compSub(o) + ' · a ' + (sizeOk(o.size) || teamSize(team()))) + '</span></button>';
   window.torneoView = function (t, mgr) {
     const x = X(), s = st(), list = x ? [] : tourList();
-    const toCal = S.fan ? '<p style="margin:6px 0"><button class="s" onclick="trBack()">' + ic('back') + ' Partite</button></p>' : '';
+    const toCal = '';   // anche per i tifosi Torneo è una scheda in basso: niente tasto per tornare alle partite
     const back = x ? '<p style="margin:6px 0"><button class="s" onclick="' + (x.back || 'trList()') + '">' + ic('back') + ' Indietro</button></p>' : toCal;
     const hd = '<div class="pg-hd"><div><span class="pg-k">' + E((team() || {}).name || '') + '</span><h1>Tornei e campionati</h1></div></div>';
     if (!x) {
