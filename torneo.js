@@ -320,6 +320,141 @@
     o.res.push(item);
     save(o);
   };
+  // ---------- giornata intera: tutte le partite di una giornata del girone in un'unica schermata ----------
+  // Accoppiamenti proposti con il calendario all'italiana (metodo del cerchio); ogni riga si può cambiare se il calendario vero è diverso.
+  function rrDays(names, legs) {
+    const t = names.slice(); if (t.length % 2) t.push(null);
+    const n = t.length, days = [];
+    for (let d = 0; d < n - 1; d++) {
+      const day = [];
+      for (let i = 0; i < n / 2; i++) { const h = t[i], a = t[n - 1 - i]; if (h && a) day.push(d % 2 && i === 0 ? [a, h] : [h, a]); }
+      days.push(day); t.splice(1, 0, t.pop());
+    }
+    return legs === 2 ? days.concat(days.map(d => d.map(([h, a]) => [a, h]))) : days;
+  }
+  const nDays = (o, g) => rrDays(o.groups[g], legsOf(o)).length;
+  // giornata da proporre: la prima che non ha ancora tutte le partite inserite
+  function nextDay(o, g) {
+    const names = o.groups[g], per = Math.floor(names.length / 2), inG = n => names.some(x => norm(x) === norm(n)), cnt = {};
+    (o.res || []).forEach(r => { if (r.dn && inG(r.h) && inG(r.a)) cnt[r.dn] = (cnt[r.dn] || 0) + 1; });
+    for (let d = 1; d <= nDays(o, g); d++) if ((cnt[d] || 0) < per) return d;
+    return nDays(o, g);
+  }
+  function dayRows(o, g, dn) {
+    const names = o.groups[g], per = Math.floor(names.length / 2), inG = n => names.some(x => norm(x) === norm(n));
+    const rows = (o.res || []).map((r, i) => ({ r, i })).filter(x => x.r.dn === dn && inG(x.r.h) && inG(x.r.a)).map(x => ({ h: x.r.h, a: x.r.a, gh: x.r.gh, ga: x.r.ga, ok: pairKey(o, x.r) }));
+    const used = new Set(rows.flatMap(x => [norm(x.h), norm(x.a)])), played = new Set(gres(o, g).map(r => pairKey(o, r)));
+    (rrDays(names, legsOf(o))[dn - 1] || []).forEach(([h, a]) => {
+      if (rows.length >= per || used.has(norm(h)) || used.has(norm(a)) || played.has(pairKey(o, { h, a }))) return;
+      rows.push({ h, a }); used.add(norm(h)); used.add(norm(a));
+    });
+    while (rows.length < per) rows.push({});
+    return rows;
+  }
+  function dayCard(o, g, multi) {
+    const s = st(), names = o.groups[g], tot = nDays(o, g);
+    const dn = s.gd && s.gd.g === g && s.gd.dn >= 1 && s.gd.dn <= tot ? s.gd.dn : nextDay(o, g);
+    const rows = dayRows(o, g, dn), opts = cur => '<option value="">–</option>' + names.map(n => '<option' + (cur && norm(cur) === norm(n) ? ' selected' : '') + '>' + E(n) + '</option>').join('');
+    const nav = (d, lab, dis) => '<button class="s" style="min-width:44px" aria-label="' + lab + '"' + (dis ? ' disabled' : '') + ' onclick="trGd(\'' + g + '\',' + d + ')">' + (d < dn ? '‹' : '›') + '</button>';
+    return '<div class="card" id="tr-day"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">Giornata ' + dn + (multi ? ' · Girone ' + g : '') + '</h3>' + nav(dn - 1, 'Giornata precedente', dn <= 1) + nav(dn + 1, 'Giornata successiva', dn >= tot) + '</div>' +
+      '<p class="mu" style="white-space:normal;margin:6px 0 8px">Scrivi solo i gol. Se una partita è diversa dal calendario, cambia le squadre della riga. Lascia vuoti i gol delle partite non ancora giocate.</p>' +
+      rows.map((r, i) => '<div class="trd" data-ok="' + E(r.ok || '') + '"><select aria-label="Casa, partita ' + (i + 1) + '" class="trd-h">' + opts(r.h) + '</select>' +
+        '<input aria-label="Gol casa" class="trd-gh" type="number" min="0" max="99" inputmode="numeric" value="' + (r.gh != null ? E(r.gh) : '') + '">' +
+        '<select aria-label="Ospite, partita ' + (i + 1) + '" class="trd-a">' + opts(r.a) + '</select>' +
+        '<input aria-label="Gol ospite" class="trd-ga" type="number" min="0" max="99" inputmode="numeric" value="' + (r.ga != null ? E(r.ga) : '') + '"></div>').join('') +
+      '<p style="margin:12px 0 0"><button class="p" onclick="trSaveDay(\'' + g + '\',' + dn + ')">Salva la giornata ' + dn + '</button></p></div>';
+  }
+  window.trGd = (g, dn) => { st().gd = { g, dn: +dn }; R(); };
+  window.trSaveDay = (g, dn) => {
+    const cur = T(); if (!cur) return;
+    const o = clone(cur), rows = [...document.querySelectorAll('#tr-day .trd')], add = [], drop = new Set(), seen = new Set();
+    for (const el of rows) {
+      const h = el.querySelector('.trd-h').value, a = el.querySelector('.trd-a').value, gh = num(el.querySelector('.trd-gh').value), ga = num(el.querySelector('.trd-ga').value);
+      if (el.dataset.ok) drop.add(el.dataset.ok);    // risultato già salvato in questa riga: si riscrive (o si cancella se i gol sono vuoti)
+      if (gh == null && ga == null) continue;
+      if (gh == null || ga == null) return toast('Manca un punteggio: scrivi i gol di entrambe le squadre, o lasciali vuoti tutti e due.');
+      if (!h || !a || norm(h) === norm(a)) return toast('In ogni partita con i gol servono due squadre diverse.');
+      if (seen.has(norm(h)) || seen.has(norm(a))) return toast('Una squadra compare in due partite della stessa giornata.');
+      seen.add(norm(h)); seen.add(norm(a)); add.push({ h, a, gh, ga, dn: +dn });
+    }
+    o.res = (o.res || []).filter(r => !drop.has(pairKey(o, r)) && !add.some(x => pairKey(o, x) === pairKey(o, r)));
+    o.res.push(...add);
+    const s = st(); s.gd = add.length >= Math.floor(o.groups[g].length / 2) ? null : { g, dn: +dn };   // giornata completa: si passa alla prossima da inserire
+    save(o);
+    toast(add.length ? 'Giornata ' + dn + ' salvata: ' + add.length + (add.length === 1 ? ' risultato.' : ' risultati.') : 'Giornata ' + dn + ' salvata.', true);
+  };
+
+  // ---------- risultati incollati come testo (da WhatsApp, dal sito, da un foglio…) ----------
+  // Una partita per riga, per esempio «Grossiani 3-10 Hertha» oppure «Grossiani - Hertha 3-10». Una riga «Giornata 2» vale per le righe sotto.
+  // I nomi possono essere abbreviati, purché si capisca di quale squadra si tratta.
+  function teamFinder(o) {
+    const names = allTeams(o), keys = names.map(n => [n, nn(n)]);
+    return s => {
+      const k = nn(String(s || '').replace(/\(.*?\)/g, '')); if (k.length < 2) return null;
+      const ex = keys.filter(x => x[1] === k); if (ex.length === 1) return ex[0][0];
+      const part = keys.filter(x => k.length >= 3 && (x[1].includes(k) || k.includes(x[1]))); return part.length === 1 ? part[0][0] : null;
+    };
+  }
+  function parseTxt(o, txt) {
+    const find = teamFinder(o), gOf = n => GL(o).find(g => o.groups[g].some(y => norm(y) === norm(n))), out = [], bad = [];
+    let dn = 0;
+    lines(txt).forEach(line0 => {
+      const line = line0.replace(/^[\s•*·▪►✅⚽️\-–—]+/u, '').replace(/[*_]/g, '').trim();
+      const dm = /^(?:(\d{1,2})\s*[ªa°^]?\s*giornata|giornata\s*(?:n\.?\s*)?(\d{1,2}))\b/i.exec(line);
+      if (dm && !/\d\s*[-–—:]\s*\d.*\D/.test(line.slice(dm[0].length).replace(/^\D*$/, ''))) { dn = +(dm[1] || dm[2]); return; }
+      const rx = /(\d{1,2})\s*[-–—:]\s*(\d{1,2})/g; let m, hit = null;
+      while ((m = rx.exec(line)) && !hit) {
+        const left = line.slice(0, m.index).trim(), right = line.slice(m.index + m[0].length).trim();
+        if (right && !/^[\s().,;!?]*$/.test(right)) {                       // «Casa 3-2 Ospite»
+          const h = find(left), a = find(right.replace(/\(.*$/, ''));
+          if (h && a) hit = { h, a, gh: +m[1], ga: +m[2] };
+        } else {                                                            // «Casa - Ospite 3-2»
+          const sp = left.split(/\s+(?:-|–|—|vs\.?|v)\s+|\s*[–—]\s*/i);
+          for (let i = 1; i < sp.length && !hit; i++) { const h = find(sp.slice(0, i).join(' - ')), a = find(sp.slice(i).join(' - ')); if (h && a) hit = { h, a, gh: +m[1], ga: +m[2] }; }
+        }
+      }
+      if (!hit || norm(hit.h) === norm(hit.a)) { if (/\d\s*[-–—:]\s*\d/.test(line)) bad.push(line0.trim()); return; }
+      const g = gOf(hit.h);
+      if (hasGroups(o) && g !== gOf(hit.a)) { bad.push(line0.trim() + ' (squadre di gironi diversi)'); return; }
+      if (dn) hit.dn = dn;
+      hit.g = g || '';
+      out.push(hit);
+    });
+    return { items: out, bad };
+  }
+  window.trPaste = () => {
+    const txt = val('tr-imp'), s = st(), cur = T(); if (!cur) return;
+    if (jsonObjs(txt).flatMap(recordsOf).length) return window.trImport();   // risposta del sito copiata da F12: come prima
+    if (!hasGroups(cur)) { s.pv = null; s.imp = 'Il testo incollato funziona per i risultati dei gironi; le partite del tabellone si inseriscono dal Tabellone.'; return R(); }
+    const r = parseTxt(cur, txt);
+    s.txt = txt; s.imp = null; s.pv = r.items.length || r.bad.length ? r : null;
+    if (!r.items.length && !r.bad.length) s.imp = 'Non ho trovato risultati nel testo. Scrivi una partita per riga, per esempio «Grossiani 3-10 Hertha».';
+    R();
+  };
+  window.trPasteOk = () => {
+    const s = st(), cur = T(); if (!cur || !s.pv) return;
+    const o = clone(cur); o.res = o.res || [];
+    let nuove = 0, agg = 0;
+    s.pv.items.forEach(it => {
+      const item = { h: it.h, a: it.a, gh: it.gh, ga: it.ga }; if (it.dn) item.dn = it.dn;
+      const k = pairKey(o, item), i = o.res.findIndex(x => pairKey(o, x) === k);
+      if (i < 0) { o.res.push(item); nuove++; } else { if (!item.dn && o.res[i].dn) item.dn = o.res[i].dn; o.res[i] = item; agg++; }
+    });
+    s.pv = null; s.txt = ''; s.imp = 'Salvati ' + nuove + ' risultati nuovi' + (agg ? ', ' + agg + ' aggiornati' : '') + '.';
+    const el = document.getElementById('tr-imp'); if (el) el.value = '';
+    save(o);
+  };
+  window.trPasteNo = () => { st().pv = null; R(); };
+  function pasteCard(o) {
+    const s = st(), pv = s.pv, multi = GLn(o).length > 1;
+    const prev = pv ? '<div style="margin-top:10px">' + (pv.items.length ? '<b>Ho riconosciuto ' + pv.items.length + (pv.items.length === 1 ? ' partita' : ' partite') + ':</b>' +
+      pv.items.map(it => '<div class="trk"><div class="tm"><span>' + E(it.h) + '</span><b>' + it.gh + '</b></div><div class="tm"><span>' + E(it.a) + '</span><b>' + it.ga + '</b></div><span class="mu">' + E([multi && it.g ? 'Girone ' + it.g : '', it.dn ? 'Giornata ' + it.dn : ''].filter(Boolean).join(' · ')) + '</span></div>').join('') : '') +
+      (pv.bad.length ? '<p style="white-space:normal;color:var(--dg);margin:10px 0 0"><b>Non capisco queste righe (' + pv.bad.length + '):</b> ' + pv.bad.map(E).join(' · ') + '. Controlla i nomi delle squadre.</p>' : '') +
+      '<p style="margin:10px 0 0">' + (pv.items.length ? '<button class="p" onclick="trPasteOk()">Salva ' + pv.items.length + (pv.items.length === 1 ? ' risultato' : ' risultati') + '</button> ' : '') + '<button class="s" onclick="trPasteNo()">Annulla</button></p></div>' : '';
+    return '<div class="card"><b>Incolla i risultati</b><p class="mu" style="white-space:normal">Copia i risultati da WhatsApp, dal sito o da dove li hai e incollali qui: una partita per riga, per esempio «Grossiani 3-10 Hertha». Una riga «Giornata 2» vale per le partite sotto. I nomi possono essere abbreviati. Prima di salvare vedi cosa ho capito.</p>' +
+      '<textarea id="tr-imp" rows="5" style="width:100%" placeholder="Giornata 1&#10;Grossiani 3-10 Hertha&#10;Jägerkusen 9-7 Kefir">' + E(s.txt || '') + '</textarea>' +
+      '<p style="margin:10px 0 0"><button class="p" onclick="trPaste()">Leggi i risultati</button></p>' + (s.imp ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(s.imp) + '</b></p>' : '') + prev + '</div>';
+  }
   // ---------- importazione da testo incollato (risposta JSON del sito dei risultati) ----------
   function jsonObjs(t) {            // estrae tutti gli oggetti/array JSON presenti nel testo (anche più risposte incollate di seguito)
     const out = []; let d = 0, s0 = -1, inS = false, esc2 = false;
@@ -445,6 +580,7 @@
     '.trt th{width:25px}.trt th:first-child{width:22px}.trt th.w{width:34px}.trt th.l{width:auto}.trt td.l{overflow-wrap:anywhere}@media (max-width:480px){.trt .x{display:none}}' +
     '.trt .l{text-align:left}.trt .me td{font-weight:800;background:var(--sf)}.trt tr.cut td{border-bottom:2px solid var(--bd)}' +
     '.trk{padding:10px 0;border-bottom:1px solid var(--bd)}.trk .tm{display:flex;justify-content:space-between;gap:8px;padding:2px 0}' +
+    '.trd{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;padding:10px 0;border-bottom:1px solid var(--bd)}.trd:last-of-type{border-bottom:0}.trd select{min-width:0;width:100%}.trd input{text-align:center;min-height:42px;font-weight:800;font-size:17px}' +
     '.trk .ph{color:var(--mu);font-style:italic}.trk input[type=number]{width:56px;min-height:40px;padding:8px 4px;text-align:center}.trk .w{font-weight:800}' +
     '.trk .ir{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.trk .ir>.mu:first-child{flex:0 0 62px}.trk .ir[hidden]{display:none}.trk details{margin-top:6px}.trk summary{cursor:pointer}' +
     // tabellone grafico: colonne = turni, linee che collegano ogni coppia di partite alla successiva
@@ -718,11 +854,10 @@
     const shown = !dkeys.length ? [0] : (sel === 'all' ? dkeys : [sel]);
     const lstBody = shown.map(dayBlock).join('');
     const lst = list.length ? '<h2>Risultati inseriti (' + list.length + ')</h2>' + dchips + '<div class="card">' + lstBody + '</div>' : '';
-    const imp = mgr ? '<div class="card"><b>Importa dal sito dei risultati</b><p class="mu" style="white-space:normal">Sulla pagina delle giornate apri gli strumenti del browser (F12) → Rete → richiesta «data?widgetId…» → scheda Response, copia tutto e incollalo qui. Puoi incollarne più di seguito (una per giornata). Vengono importate solo le partite dei gironi con risultato confermato.</p><textarea id="tr-imp" rows="4" style="width:100%" placeholder="Incolla qui la risposta…"></textarea>' +
-      '<p style="margin:10px 0 0"><button class="p" onclick="trImport()">Importa</button></p>' + (st().imp ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(st().imp) + '</b></p>' : '') + '</div>' : '';
+    const imp = mgr ? pasteCard(o) : '';
     const legend = fmtOf(o) === 'memorial' ? '<div class="tzl"><span><i class="tz z1"></i>1ª–4ª: ottavi Gold-Silver</span><span><i class="tz z2"></i>5ª–8ª: ottavi Bronze-Copper</span></div>'
       : (qOf(o) && hasKo(o) ? '<div class="tzl"><span><i class="tz z1"></i>Qualificate alla fase finale</span></div>' : '');
-    if (part === 'p') return chips + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form + imp;
+    if (part === 'p') return chips + (mgr ? dayCard(o, g, multi) + imp : '') + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form;
     // legenda delle zone subito sotto la tabella, prima delle note
     return chips + tbl.replace('</div><p class="mu"', '</div>' + legend + '<p class="mu"') + force + mine;
   }
