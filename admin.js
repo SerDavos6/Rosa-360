@@ -1,21 +1,33 @@
 // ===== Pannello amministratore (dic 2026) =====
 // Visibile solo a chi è nella tabella app_admins su Supabase (vedi supabase/pannello-admin.sql, eseguito a mano).
 // Il controllo vero è nel database: admin_overview risponde "Non autorizzato" a chiunque altro.
+// Solo lettura: dal pannello non si modifica né si cancella nulla.
 (function(){const st=document.createElement('style');st.textContent=`
 .adm .pm{max-height:94vh;height:94vh;display:flex;flex-direction:column}
 #admc{flex:1;min-height:0;display:flex;flex-direction:column}
 .adm-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}.adm-h h2{flex:1;margin:0}
-.adm-t{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.adm-t{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px}
 .adm-t .tl small{display:block;font-weight:600;font-size:10.5px;color:var(--mu);margin-top:2px}
 .adm-l{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:8px;padding-bottom:20px}
 .adm-r{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line,var(--bd))}
+.adm-r[role=button]{cursor:pointer}
 .adm-r .mid{flex:1;min-width:0}.adm-r b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .adm-r .mu{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .adm-r .n{text-align:right;font-size:12px;color:var(--mu);white-space:nowrap}.adm-r .n b{font:700 18px/1 var(--num);color:var(--tx)}
 .adm-new{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:99px;background:var(--ac);color:var(--on);margin-left:6px;vertical-align:2px}
-@media(max-width:380px){.adm-t{grid-template-columns:repeat(2,1fr)}}`;document.head.append(st)})();
+.adm-sec{font-weight:800;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mu);margin:16px 0 6px}
+.adm-ch{display:flex;align-items:flex-end;gap:3px;height:92px;padding:18px 0 0;border-bottom:1px solid var(--line,var(--bd))}
+.adm-ch i{flex:1;position:relative;background:var(--ac);border-radius:4px 4px 0 0;min-height:2px}
+.adm-ch i.z{background:color-mix(in srgb,var(--tx) 12%,transparent)}
+.adm-ch i span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:700 11px/1.4 var(--num);color:var(--tx)}
+.adm-ax{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);margin-top:4px}
+.adm-pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--tx) 9%,transparent);margin:2px 4px 0 0}
+.adm-sc{font:700 16px/1 var(--num);white-space:nowrap}
+.adm-ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--tx) 8%,transparent);flex:0 0 auto}
+.adm .seg button{flex:1}
+@media(max-width:380px){.adm .seg button{padding-left:6px;padding-right:6px;font-size:13px}}`;document.head.append(st)})();
 
-let ADM={tab:'teams',q:'',data:null,err:''};
+let ADM={tab:'home',q:'',data:null,err:'',team:null,user:null};
 
 // Chiede una volta al database se l'account è amministratore; il risultato resta in memoria per l'account.
 async function adminCheck(){if(!S.uid||S._admChk===S.uid)return;S._admChk=S.uid;
@@ -27,36 +39,82 @@ function adminBtn(){if(S.uid&&S._admChk!==S.uid)setTimeout(adminCheck,0);
   return S.isAdmin?`<button onclick="adminOpen()">${ic('chart')} Amministratore</button>`:''}
 
 function admDay(s){if(!s)return'—';const d=new Date(s);if(isNaN(d))return'—';
-  const g=Math.floor((Date.now()-d)/864e5);if(g<1&&d.getDate()===new Date().getDate())return'oggi';if(g<2)return'ieri';if(g<7)return g+' giorni fa';
+  const g=Math.floor((Date.now()-d)/864e5);if(g<1&&g>-1&&d.getDate()===new Date().getDate())return'oggi';if(g<2&&g>-1)return'ieri';if(g>1&&g<7)return g+' giorni fa';
   return d.toLocaleDateString('it-IT',{day:'numeric',month:'short',year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric'})}
 function admNew(s){return s&&(Date.now()-new Date(s))<7*864e5?'<span class="adm-new">NUOVO</span>':''}
+const admCrest=(logo,name)=>crest(logo,typeof teamIni==='function'?teamIni(name||''):ic('ball'),'sm');
+const admRole=p=>[p.owner?'Fondatore':'',p.role==='dirigente'?'Dirigente':p.role==='giocatore'?'Giocatore':esc(p.role||''),p.captain?'Capitano':'',p.admin&&!p.owner&&p.role!=='dirigente'?'Admin':''].filter(Boolean).join(' · ');
+function admScore(m){if(!m.played)return'<span class="mu">da giocare</span>';const a=+m.gf,b=+m.ga;
+  const c=m.inh?'var(--tx)':a>b?'var(--ac)':a<b?'var(--dg)':'var(--mu)';return`<span class="adm-sc" style="color:${c}">${esc(m.gf??'-')}–${esc(m.ga??'-')}</span>`}
+// Barre settimanali: una serie sola, niente legenda; il valore è scritto sopra le barre non vuote.
+function admChart(W,k){if(!W||!W.length)return'';const mx=Math.max(1,...W.map(x=>x[k]||0));
+  const lab=d=>new Date(d).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
+  return`<div class="adm-ch" role="img" aria-label="${W.map(x=>lab(x.w)+': '+(x[k]||0)).join(', ')}">${W.map(x=>{const v=x[k]||0;
+    return`<i class="${v?'':'z'}" style="height:${v?Math.max(6,v/mx*100):2}%" title="Settimana dal ${lab(x.w)}: ${v}">${v?`<span>${v}</span>`:''}</i>`}).join('')}</div>
+    <div class="adm-ax"><span>${lab(W[0].w)}</span><span>questa settimana</span></div>`}
 
 async function adminOpen(){const w=sheet('<div id="admc"></div>');w.classList.add('adm');ADM.err='';adminDraw();
   try{const r=await sb.rpc('admin_overview');if(r.error)throw r.error;ADM.data=r.data}
   catch(e){ADM.err=/autorizzat/i.test(e.message||'')?'Questo account non è amministratore.':'Non riesco a leggere i dati: '+(e.message||e)}
   adminDraw()}
+function admGo(tab,o={}){ADM.tab=tab;ADM.team=o.team||null;ADM.user=o.user||null;adminDraw();const l=document.getElementById('adml');if(l)l.scrollTop=0}
 
 function adminDraw(){const c=document.getElementById('admc');if(!c)return;const D=ADM.data,T=D&&D.totals||{};
-  const tl=(n,l,s)=>`<div class="tl"><b>${n??'–'}</b>${l}${s?`<small>${s}</small>`:''}</div>`;
+  const tl=(n,l,s,on)=>`<div class="tl"${on?` role="button" style="cursor:pointer" onclick="${on}"`:''}><b>${n??'–'}</b>${l}${s?`<small>${s}</small>`:''}</div>`;
   const q=ADM.q.trim().toLowerCase(),has=(...a)=>!q||a.some(x=>x&&String(x).toLowerCase().includes(q));
-  let list='';
-  if(D&&ADM.tab==='teams'){const L=(D.teams||[]).filter(t=>has(t.name,t.owner,t.ownerEmail));
-    list=L.map(t=>`<div class="adm-r">${crest(t.logo,typeof teamIni==='function'?teamIni(t.name||''):ic('ball'),'sm')}<div class="mid"><b>${esc(t.name||'Senza nome')}${admNew(t.created)}</b>
+  const TS=D&&D.teams||[],US=D&&D.users||[],tid=n=>esc((TS.find(t=>t.name===n)||{}).id||'');
+  let list='',search=false;
+  if(D&&ADM.tab==='home'){
+    const old=!D.weeks;
+    list=`<div class="adm-t">${tl(T.users,'Iscritti',`+${T.users7??0} in 7 gg`,"admGo('users')")}${tl(T.active7,'Attivi','ultimi 7 gg')}${tl(T.users30,'Nuovi','ultimi 30 gg')}</div>
+      <div class="adm-t">${tl(T.teams,'Squadre',T.teamsLive!=null?T.teamsLive+' attive nel mese':'',"admGo('teams')")}${tl(T.players,'Giocatori',T.linked!=null?T.linked+' con account':'')}${tl(T.played,'Partite',T.goals!=null?T.goals+' gol':'giocate')}</div>
+      ${!old?`<div class="adm-t">${tl(T.matches-T.played,'In programma')}${tl(T.noTeam,'Senza squadra','tifosi o in attesa')}${tl(T.requests,'Richieste','da approvare')}</div>`:''}
+      ${old?'<p class="mu">Per vedere grafici e attività riesegui su Supabase il file pannello-admin.sql aggiornato.</p>':`
+      <div class="adm-sec">Nuovi iscritti per settimana</div>${admChart(D.weeks,'users')}
+      <div class="adm-sec">Partite giocate per settimana</div>${admChart(D.weeks,'played')}
+      <div class="adm-sec">Squadre più attive (30 giorni)</div>
+      ${TS.filter(t=>t.played30).sort((a,b)=>b.played30-a.played30).slice(0,5).map(t=>`<div class="adm-r" role="button" onclick="admGo('teams',{team:'${esc(t.id)}'})">${admCrest(t.logo,t.name)}<div class="mid"><b>${esc(t.name||'')}</b></div><div class="n"><b>${t.played30}</b> part.</div></div>`).join('')||'<p class="mu">Nessuna partita giocata nell’ultimo mese.</p>'}`}`}
+  else if(D&&ADM.tab==='act'){
+    list=!D.activity?'<p class="mu">Per vedere l’attività riesegui su Supabase il file pannello-admin.sql aggiornato.</p>':
+      D.activity.map(a=>a.k==='user'?`<div class="adm-r" role="button" onclick="admGo('users',{user:'${esc(a.email||'')}'})"><div class="adm-ico">${ic('user')}</div><div class="mid"><b>${esc(a.who||'')}</b><div class="mu">si è iscritto</div></div><div class="n">${admDay(a.at)}</div></div>`
+       :a.k==='team'?`<div class="adm-r" role="button" onclick="admGo('teams',{team:'${tid(a.team)}'})">${admCrest(a.logo,a.team)}<div class="mid"><b>${esc(a.team||'')}</b><div class="mu">nuova squadra</div></div><div class="n">${admDay(a.at)}</div></div>`
+       :`<div class="adm-r" role="button" onclick="admGo('teams',{team:'${tid(a.team)}'})">${admCrest(a.logo,a.team)}<div class="mid"><b>${esc(a.team||'')} – ${esc(a.inh?'Partitella':a.opp||'')}</b><div class="mu">${a.inh?'Tra di noi':a.tourn?esc(a.tourn):'Amichevole'}</div></div><div class="n">${admScore({...a,played:true})}<br>${admDay(a.at)}</div></div>`).join('')||'<p class="mu">Ancora nessuna attività.</p>'}
+  else if(D&&ADM.tab==='teams'&&ADM.team){const TM=TS.find(t=>t.id===ADM.team);
+    if(!TM)list='<p class="mu">Squadra non trovata.</p>';else{const P=TM.people;search=true;
+    list=`<div class="adm-r" role="button" style="border:0" onclick="admGo('teams')">${ic('back')}<b style="flex:1">Tutte le squadre</b></div>
+      <div class="adm-r">${admCrest(TM.logo,TM.name)}<div class="mid"><b>${esc(TM.name||'Senza nome')}</b><div class="mu">${esc(TM.owner||'')}${TM.ownerEmail?' · '+esc(TM.ownerEmail):''}</div><div class="mu">${TM.created?'Creata '+admDay(TM.created):''}${TM.code?(TM.created?' · ':'')+'codice '+esc(TM.code):''}</div></div></div>
+      <div class="adm-t" style="margin-top:8px">${tl(TM.players,'Giocatori',TM.linked!=null?TM.linked+' con account':'')}${tl(TM.played,'Giocate',TM.w!=null?`${TM.w}V ${TM.d}N ${TM.l}P`:'')}${tl(TM.requests??'–','Richieste','in attesa')}</div>
+      ${TM.tourns&&TM.tourns.length?`<div>${TM.tourns.map(x=>`<span class="adm-pill">${esc(x)}</span>`).join('')}</div>`:''}
+      <div class="adm-sec">Profili (${P?P.length:0})</div>
+      ${!P?'<p class="mu">Per vedere i profili riesegui su Supabase il file pannello-admin.sql aggiornato.</p>'
+      :P.filter(p=>has(p.nick,p.name,p.email)).map(p=>`<div class="adm-r"${p.email?` role="button" onclick="admGo('users',{user:'${esc(p.email)}'})"`:''}>${crest(p.photo,ic('user'),'sm')}<div class="mid"><b>${esc(p.nick||p.name||'—')}${p.num?' <span class="mu">#'+esc(p.num)+'</span>':''}</b>
+        <div class="mu">${admRole(p)}</div><div class="mu">${p.email?esc(p.email):'Nessun account collegato'}</div></div>
+        <div class="n">${p.email?'iscritto '+admDay(p.created)+'<br>visto '+admDay(p.lastSeen):''}</div></div>`).join('')||'<p class="mu">Nessun profilo.</p>'}
+      ${TM.recent?`<div class="adm-sec">Ultime partite</div>${TM.recent.map(m=>`<div class="adm-r"><div class="mid"><b>${esc(m.inh?'Partitella':m.opp||'')}</b><div class="mu">${admDay(m.date)} · ${m.inh?'Tra di noi':m.tourn?esc(m.tourn):'Amichevole'}</div></div><div class="n">${admScore(m)}</div></div>`).join('')||'<p class="mu">Nessuna partita.</p>'}`:''}`}}
+  else if(D&&ADM.tab==='teams'){search=true;const L=TS.filter(t=>has(t.name,t.owner,t.ownerEmail));
+    list=L.map(t=>`<div class="adm-r" role="button" onclick="admGo('teams',{team:'${esc(t.id)}'})">${admCrest(t.logo,t.name)}<div class="mid"><b>${esc(t.name||'Senza nome')}${admNew(t.created)}</b>
       <div class="mu">${esc(t.owner||'')}${t.ownerEmail?' · '+esc(t.ownerEmail):''}</div>
       <div class="mu">${t.created?'Creata '+admDay(t.created)+' · ':''}${t.last?'ultima partita '+admDay(t.last):'nessuna partita giocata'}</div></div>
-      <div class="n"><b>${t.players}</b> gioc.<br>${t.played}/${t.matches} part.</div></div>`).join('')||'<p class="mu">Nessuna squadra.</p>'}
-  if(D&&ADM.tab==='users'){const L=(D.users||[]).filter(u=>has(u.email,u.nick,u.name,...(u.teams||[])));
-    list=L.map(u=>`<div class="adm-r"><div class="mid"><b>${esc(u.nick||u.name||u.email||'—')}${admNew(u.created)}</b>
+      <div class="n"><b>${t.players}</b> gioc.<br>${t.played}/${t.matches} part.</div>${ic('chev')}</div>`).join('')||'<p class="mu">Nessuna squadra.</p>'}
+  else if(D&&ADM.tab==='users'&&ADM.user){const u=US.find(x=>x.email===ADM.user);
+    list=`<div class="adm-r" role="button" style="border:0" onclick="admGo('users')">${ic('back')}<b style="flex:1">Tutti gli iscritti</b></div>`+(!u?'<p class="mu">Iscritto non trovato.</p>':
+      `<div class="adm-r"><div class="adm-ico">${ic('user')}</div><div class="mid"><b>${esc(u.nick||u.name||u.email||'')}</b>${u.name&&u.nick?`<div class="mu">${esc(u.name)}</div>`:''}<div class="mu">${esc(u.email||'')}</div></div></div>
+      <div class="adm-t" style="margin-top:8px">${tl(admDay(u.created),'Iscritto')}${tl(admDay(u.lastSeen),'Ultimo accesso')}${tl(u.confirmed===false?'No':u.confirmed?'Sì':'–','Email confermata')}</div>
+      <div class="adm-sec">Squadre</div>
+      ${(u.memberships||[]).map(m=>`<div class="adm-r" role="button" onclick="admGo('teams',{team:'${esc(m.tid)}'})">${admCrest(m.logo,m.team)}<div class="mid"><b>${esc(m.team||'')}</b><div class="mu">${admRole(m)}${m.nick?' · '+esc(m.nick):''}</div></div>${ic('chev')}</div>`).join('')
+        ||(u.teams||[]).map(n=>`<div class="adm-r"><div class="mid"><b>${esc(n)}</b></div></div>`).join('')
+        ||`<p class="mu">${u.role==='tifoso'?'Profilo tifoso: segue squadre ma non ne fa parte.':'Non fa parte di nessuna squadra.'}</p>`}`)}
+  else if(D&&ADM.tab==='users'){search=true;const L=US.filter(u=>has(u.email,u.nick,u.name,...(u.teams||[])));
+    list=L.map(u=>`<div class="adm-r" role="button" onclick="admGo('users',{user:'${esc(u.email||'')}'})"><div class="mid"><b>${esc(u.nick||u.name||u.email||'—')}${admNew(u.created)}</b>
       ${u.nick||u.name?`<div class="mu">${esc(u.email||'')}</div>`:''}
       <div class="mu">${(u.teams||[]).length?esc(u.teams.join(', ')):(u.role==='tifoso'?'Tifoso':'Nessuna squadra')}</div></div>
       <div class="n">iscritto ${admDay(u.created)}<br>visto ${admDay(u.lastSeen)}</div></div>`).join('')||'<p class="mu">Nessun iscritto.</p>'}
+  const tb=(k,n)=>`<button class="${ADM.tab===k?'on':''}" onclick="admGo('${k}')">${n}</button>`;
   c.innerHTML=`<div class="adm-h"><h2>Amministratore</h2><button class="ib" onclick="ADM.data=null;adminOpen()" aria-label="Aggiorna">↻</button><button class="ib" onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
     ${ADM.err?`<p class="err">${esc(ADM.err)}</p>`:''}
     ${!D&&!ADM.err?'<p class="mu">Carico i dati…</p>':''}
-    ${D?`<div class="adm-t">${tl(T.users,'Iscritti',`+${T.users7} in 7 gg`)}${tl(T.active7,'Attivi','ultimi 7 gg')}${tl(T.teams,'Squadre')}${tl(T.players,'Giocatori')}</div>
-    <div class="adm-t" style="grid-template-columns:repeat(3,1fr)">${tl(T.users30,'Nuovi','ultimi 30 gg')}${tl(T.played,'Partite','giocate')}${tl(T.matches-T.played,'In programma')}</div>
-    <div class="seg"><button class="${ADM.tab==='teams'?'on':''}" onclick="ADM.tab='teams';adminDraw()">Squadre (${(D.teams||[]).length})</button><button class="${ADM.tab==='users'?'on':''}" onclick="ADM.tab='users';adminDraw()">Iscritti (${(D.users||[]).length})</button></div>
-    <input id="admq" placeholder="Cerca nome, email o squadra" value="${esc(ADM.q)}" oninput="ADM.q=this.value;adminList()" style="margin-top:8px">
+    ${D?`<div class="seg">${tb('home','Riepilogo')}${tb('teams','Squadre')}${tb('users','Iscritti')}${tb('act','Attività')}</div>
+    ${search?`<input id="admq" placeholder="Cerca nome, email o squadra" value="${esc(ADM.q)}" oninput="ADM.q=this.value;adminList()" style="margin-top:8px">`:''}
     <div class="adm-l" id="adml">${list}</div>`:''}`}
 // La ricerca ridisegna solo la lista, così la tastiera non si chiude
 function adminList(){const s=document.getElementById('admq'),pos=s&&s.selectionStart;adminDraw();const n=document.getElementById('admq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}
