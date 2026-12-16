@@ -218,19 +218,19 @@ window.rvMotm=function(ym){const r=ym?motmFor(S.tid,ym):motm(S.tid);if(!r)return
 // ---------- Avviso "mancano giocatori" ----------
 function warnHtml(tid){const x=S.matches.filter(m=>m.tid===tid&&!m.played&&m.date>=today()).sort((a,b)=>a.date<b.date?-1:1)[0];if(!x)return '';
   const days=Math.round((new Date(x.date+'T12:00')-new Date(today()+'T12:00'))/864e5);if(days>3)return '';
-  const T=S.teams.find(t=>t.id===tid)||{},min=+T.minP||7,pl=players(tid),pr=x.present||[],ok=pl.filter(m=>pr.includes(m.id)).length,miss=min-ok;if(miss<=0)return '';
+  const T=S.teams.find(t=>t.id===tid)||{},min=minFor(T,x),pl=players(tid),pr=x.present||[],ok=pl.filter(m=>pr.includes(m.id)).length,miss=min-ok;if(miss<=0)return '';
   const when=days===0?'oggi':days===1?'domani':'tra '+days+' giorni',forW=days>1?'la partita '+when:'la partita di '+when;
   if(!mgrNow())return `<div class="rv-warn">${ic('users')}<div class="rv-mt"><b>${miss===1?'Serve':'Servono'} ancora ${miss} giocator${miss===1?'e':'i'}</b><span class="mu">Per ${forW} ci sono ${ok} conferme su ${min}.</span></div></div>`;
   const wait=pl.filter(m=>!pr.includes(m.id)).length;
-  return `<div class="rv-warn">${ic('users')}<div class="rv-mt"><b>${miss===1?'Manca':'Mancano'} ${miss} giocator${miss===1?'e':'i'} per ${forW}</b><span class="mu">${ok} conferme su ${min} minime${wait?' · '+wait+' non hanno ancora confermato':''}.</span><div class="row"><button class="s" onclick="rvMin()">Minimo: ${min}</button></div></div></div>`}
-window.rvNudge=function(id){const x=S.matches.find(m=>m.id===id);if(!x)return;const pl=players(x.tid),pr=x.present||[],T=S.teams.find(t=>t.id===x.tid)||{},min=+T.minP||7;
+  return `<div class="rv-warn">${ic('users')}<div class="rv-mt"><b>${miss===1?'Manca':'Mancano'} ${miss} giocator${miss===1?'e':'i'} per ${forW}</b><span class="mu">${ok} conferme su ${min} minime${wait?' · '+wait+' non hanno ancora confermato':''}.</span><div class="row"><button class="s" onclick="rvMin('${x.id}')">Minimo: ${min}</button></div></div></div>`}
+window.rvNudge=function(id){const x=S.matches.find(m=>m.id===id);if(!x)return;const pl=players(x.tid),pr=x.present||[],T=S.teams.find(t=>t.id===x.tid)||{},min=minFor(T,x);
   const d=typeof matchDetail==='function'?matchDetail(x):{},wait=pl.filter(m=>!pr.includes(m.id)).map(m=>m.nick).filter(Boolean),ok=pl.filter(m=>pr.includes(m.id)).length;
   const txt=`⚽ ${T.name||'Squadra'} vs ${x.opp} · ${dshort(x.date)}${d.time?' ore '+d.time:''}\nSiamo in ${ok}, ne servono almeno ${min}: mancano ${min-ok}!${wait.length?'\nNon hanno ancora risposto: '+wait.join(', '):''}\nConfermate su Rosa 360 👉 ${location.origin}`;
   window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank','noopener')};
-window.rvMin=function(){const T=S.teams.find(t=>t.id===S.tid);if(!T)return;const cur=+T.minP||7;
-  sheet(`<h2 style="margin-top:0">Giocatori minimi</h2><p class="mu" style="white-space:normal">Sotto questo numero di conferme, nei 3 giorni prima della partita compare l’avviso in Home.</p><div class="stp" style="justify-content:center;margin:14px 0"><div><button type="button" onclick="stp('rv-min',-1)">−</button><input type="number" inputmode="numeric" min="1" max="30" id="rv-min" value="${cur}"><button type="button" onclick="stp('rv-min',1)">+</button></div></div><div class="row"><button class="p" onclick="rvMinSave()">Salva</button><button onclick="closeSheet()">Annulla</button></div>`)};
+window.rvMin=function(id){const T=S.teams.find(t=>t.id===S.tid);if(!T)return;const x=S.matches.find(m=>m.id===id)||{tid:T.id},n=matchSize(x),cur=minFor(T,x);S.rvMinN=n;
+  sheet(`<h2 style="margin-top:0">Giocatori minimi</h2><p class="mu" style="white-space:normal">Per le partite di calcio a ${n}: sotto questo numero di conferme, nei 3 giorni prima della partita compare l’avviso in Home.</p><div class="stp" style="justify-content:center;margin:14px 0"><div><button type="button" onclick="stp('rv-min',-1)">−</button><input type="number" inputmode="numeric" min="1" max="30" id="rv-min" value="${cur}"><button type="button" onclick="stp('rv-min',1)">+</button></div></div><div class="row"><button class="p" onclick="rvMinSave()">Salva</button><button onclick="closeSheet()">Annulla</button></div>`)};
 window.rvMinSave=async function(){const n=Math.max(1,Math.min(30,parseInt(document.getElementById('rv-min').value,10)||7)),T=S.teams.find(t=>t.id===S.tid);if(!T)return;
-  try{await S.db.doc('teams/'+T.id).update({minP:n});T.minP=n;closeSheet();toast('Minimo aggiornato',true);render()}catch(e){toast('Salvataggio non riuscito: riprova.')}};
+  const k=S.rvMinN||teamSize(T),ms={...(T.minPs||{}),[k]:n};try{await S.db.doc('teams/'+T.id).update({minPs:ms});T.minPs=ms;closeSheet();toast('Minimo aggiornato',true);render()}catch(e){toast('Salvataggio non riuscito: riprova.')}};
 
 // ---------- Cambio MVP dopo la fine partita ----------
 window.rvMvp=function(id){const x=S.matches.find(m=>m.id===id);if(!x)return;const cur=(typeof mvp==='function'&&mvp(x)||{}).m;
