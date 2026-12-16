@@ -102,8 +102,8 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
     list=`<p class="mu" style="margin:0 0 6px">Avversari scritti a mano dalle squadre nelle loro partite. Il logo che metti qui compare anche a loro.</p>
       <div class="seg" style="margin-bottom:4px"><button class="${ADM.oall?'':'on'}" onclick="ADM.oall=false;adminDraw()">Senza logo (${senza})</button><button class="${ADM.oall?'on':''}" onclick="ADM.oall=true;adminDraw()">Tutti (${O.length})</button></div>
       <input type="file" accept="image/*" id="admf" style="display:none" onchange="admOppFile(this)">`+
-      (L.map((o,i)=>{const k=O.indexOf(o),bz=ADM.busy===String(k);return`<div class="adm-r">${crest(o.logo,typeof teamIni==='function'?teamIni(o.opp||''):ic('ball'),'sm')}<div class="mid"><b>${esc(o.opp)}</b>
-        <div class="mu">inserito da ${esc(o.team||'')}${o.linked?' · squadra registrata':''}</div><div class="mu">${o.n} partit${o.n==1?'a':'e'} · ultima ${admDay(o.last)}</div></div>
+      (L.map((o,i)=>{const k=O.indexOf(o),bz=ADM.busy===String(k);return`<div class="adm-r">${crest(o.logo,typeof teamIni==='function'?teamIni(o.opp||''):ic('ball'),'sm')}<div class="mid" role="button" style="cursor:pointer" onclick="admGo('teams',{team:'${esc(o.tid)}'})"><b>${esc(o.opp)}</b>
+        <div class="mu">inserito da ${esc(o.team||'')}${o.linked?' · squadra registrata':''}</div><div class="mu">${admOppInfo(o)}</div></div>
         <button class="s${o.logo?'':' p'}" ${bz?'disabled':''} onclick="admOppPick(${k})">${bz?'Carico…':o.logo?'Cambia':'Metti logo'}</button></div>`}).join('')||`<p class="mu">${ADM.oall?'Nessun avversario.':'Tutti gli avversari hanno un logo.'}</p>`)}}
   else if(D&&ADM.tab==='users'&&ADM.user){const u=US.find(x=>x.email===ADM.user);
     list=`<div class="adm-r" role="button" style="border:0" onclick="admGo('users')">${ic('back')}<b style="flex:1">Tutti gli iscritti</b></div>`+(!u?'<p class="mu">Iscritto non trovato.</p>':
@@ -139,3 +139,11 @@ function admOppFile(inp){const f=inp.files&&inp.files[0],o=ADM.data&&ADM.data.op
       toast('Logo messo: '+r.data+' partit'+(r.data==1?'a':'e')+' aggiornat'+(r.data==1?'a':'e')+'.')}
     catch(e){toast('Logo non salvato: '+((e&&e.message)||e))}
     ADM.busy='';adminDraw()})}
+
+// Quante partite contro quell'avversario sono state chiuse: una partita creata ma mai chiusa non conta come giocata
+function admOppInfo(o){const T=(ADM.data.teams||[]).find(t=>t.id===o.tid),k=String(o.opp||'').trim().toLowerCase(),
+  R=((T&&T.recent)||[]).filter(m=>String(m.opp||'').trim().toLowerCase()===k),g=R.filter(m=>m.played).length,today=new Date().toISOString().slice(0,10);
+  const n=o.n+' partit'+(o.n==1?'a':'e');
+  if(!R.length)return n+' · '+admDay(o.last);
+  if(!g)return n+' · '+(o.last&&o.last<today?'del '+admDay(o.last)+', mai chiusa':'in programma '+admDay(o.last));
+  return n+(g<R.length?' ('+g+' giocat'+(g==1?'a':'e')+')':'')+' · ultima '+admDay(o.last)}
