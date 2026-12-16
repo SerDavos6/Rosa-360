@@ -112,7 +112,7 @@ window.fanTv=function(on){F.tv=!!on;if(on)S.tr={v:"g",g:"A"};render();toTop()};
 window.fanFav=function(id){
   let a=favs();
   if(a.some(f=>f.id===id)){a=a.filter(f=>f.id!==id);toast("Tolta dai preferiti",true)}
-  else{const t=S.teams.find(x=>x.id===id)||(F.res&&F.res.teams.find(x=>x.id===id))||(F.tour&&F.tour.teams.find(x=>x.id===id))||{};
+  else{const t=S.teams.find(x=>x.id===id)||(F.res&&F.res.teams.find(x=>x.id===id))||(F.tour&&F.tour.teams.find(x=>x.id===id))||(F.all&&F.all.find(x=>x.id===id))||{};
     a.push({id,name:t.name||"Squadra",logo:/^https:\/\//.test(t.logo||"")?t.logo:""});toast("Aggiunta ai preferiti",true);load(id).catch(()=>{})}
   saveFavs(a);if(S.tid||F.tour)render();else upd()};
 let tm=0,seq=0;
@@ -124,6 +124,16 @@ window.fanSearch=function(v){
     let r;try{r=await rpc("fan_search",{q})}catch(e){r={teams:[],tours:[],err:e&&e.code||"x"}}
     if(my!==seq)return;F.res=r;F.loading=false;upd()},300)};
 const upd=()=>{const e=document.getElementById("fres");if(e)e.innerHTML=bodyHtml()};
+// Elenco di tutte le squadre iscritte (solo nome e logo, funzione fan_teams in supabase/tifoso-elenco-squadre.sql):
+// appare appena si apre la ricerca e si filtra mentre si scrive. Se la funzione non c'è ancora, l'elenco resta nascosto.
+let allT=0,allBusy=false;
+function loadAll(){
+  if(allBusy||(F.all&&Date.now()-allT<300000))return;allBusy=true;
+  rpc("fan_teams",{}).then(d=>{F.all=(Array.isArray(d)?d:[]).filter(t=>t&&ID(t.id)&&t.name);allT=Date.now()})
+    .catch(()=>{if(!F.all)F.all=null})
+    .finally(()=>{allBusy=false;upd()})}
+const fold=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
+const allMatch=q=>{const k=fold(q);return F.all?F.all.filter(t=>fold(t.name).includes(k)):[]};
 
 // ---- viste ----
 function info(id){
@@ -139,16 +149,22 @@ function tcard(t,withInfo){
   return `<div class="card tcard" data-fid="${esc(t.id)}" onclick="fanOpen(this.dataset.fid)">${crest(t.logo,ic("ball"))}<div class="mid"><b class="hd" style="font-size:20px">${esc(t.name)}</b>${withInfo?info(t.id):""}</div>${star}</div>`}
 function bodyHtml(){
   const q=F.q.trim();
-  if(q.length===1)return `<p class="mu shint">Scrivi almeno 2 lettere per cercare.</p>`;
+  if(q.length===1){
+    if(!F.all)return `<p class="mu shint">Scrivi almeno 2 lettere per cercare.</p>`;
+    const m=allMatch(q);return m.length?`<h2>Squadre</h2>${m.map(t=>tcard(t,false)).join("")}`:emptyState("trophy","Nessuna squadra","Nessuna squadra iscritta contiene questa lettera.","")}
   if(q.length<2){
     const fa=favs(),fv=fa.map(f=>S.teams.find(t=>t.id===f.id)||f),rc=recents().filter(r=>r.k==="c"||!fa.some(f=>f.id===r.id));
     const rcard=r=>r.k==="t"?tcard(S.teams.find(t=>t.id===r.id)||r,false)
       :`<div class="card tcard" data-n="${esc(r.name)}" onclick="fanTourName(this.dataset.n)"><div class="crest">${ic("trophy")}</div><div class="mid"><b class="hd" style="font-size:20px">${esc(r.name)}</b><div class="mu">Torneo</div></div>${ic("chev")}</div>`;
     const rh=rc.length?`<div class="row" style="align-items:center"><h2 style="flex:1">Ricerche recenti</h2><button class="s" onclick="fanClearRecent()">Cancella</button></div>${rc.map(rcard).join("")}`:"";
     const fh=fv.length?`<h2>Le tue squadre preferite</h2>${fv.map(t=>tcard(t,true)).join("")}`:"";
-    return rh+fh||`<div class="card mu" style="white-space:normal">Nessuna squadra preferita per ora. Cerca una squadra qui sopra e tocca la stella ${ic("star")} per ritrovarla qui, con la prossima partita e la diretta.</div>`}
-  if(F.loading&&!F.res)return `<p class="mu">Cerco…</p>`;
-  const r=F.res||{teams:[],tours:[]};
+    const ah=F.all&&F.all.length?`<h2>Squadre iscritte <span class="mu" style="font-weight:600">${F.all.length}</span></h2>${F.all.map(t=>tcard(t,false)).join("")}`:F.all===undefined?`<p class="mu">Carico le squadre…</p>`:"";
+    return (rh+fh||`<div class="card mu" style="white-space:normal">Nessuna squadra preferita per ora. Cerca una squadra qui sopra e tocca la stella ${ic("star")} per ritrovarla qui, con la prossima partita e la diretta.</div>`)+ah}
+  const loc=allMatch(q);
+  if(F.loading&&!F.res&&!loc.length)return `<p class="mu">Cerco…</p>`;
+  const r0=F.res||{teams:[],tours:[]},seen=new Set(loc.map(t=>t.id));
+  const r=F.all&&!r0.err?{teams:loc.concat((r0.teams||[]).filter(t=>!seen.has(t.id))),tours:r0.tours||[]}:r0;
+  if(F.loading&&!F.res)return `<h2>Squadre</h2>${r.teams.map(t=>tcard(t,false)).join("")}<p class="mu">Cerco anche i tornei…</p>`;
   if(r.err)return `<div class="card" style="white-space:normal">${r.err==="PGRST202"?"La modalità tifoso non è ancora attiva: va eseguito lo script <b>tifoso.sql</b> su Supabase.":"Ricerca non riuscita. Controlla la connessione e riprova."}</div>`;
   if(!r.teams.length&&!r.tours.length)return emptyState("trophy","Nessun risultato","Prova con un altro nome di squadra o di torneo.","");
   return (r.teams.length?`<h2>Squadre</h2>${r.teams.map(t=>tcard(t,false)).join("")}`:"")
@@ -177,6 +193,7 @@ function oggiHtml(){
     body=`<p class="mu" style="white-space:normal">Oggi nessuna partita per le tue squadre.</p>`+(nx.length?`<h2>Prossime</h2>${nx.map(x=>row(x,`<span class="mu" style="white-space:nowrap">${esc(dt(x.date).f.slice(0,6))}</span>`)).join("")}`:"")}
   return `<h1 style="margin:0">Oggi</h1><p class="mu" style="margin:2px 0 12px">${esc(n.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"}))}</p>${strip}${body}`}
 function cercaHtml(){
+  loadAll();
   const top=S.browse?`<button class="s" onclick="fanLeave()">${XI} Chiudi</button>`:F.uid?"":'<button class="s" onclick="fanExit()">Accedi</button>';
   return `<div class="row"><h1 style="flex:1">${ic("search")} Cerca</h1>${top}</div>
   <div class="sbx">${SRCH}<input id="fq" type="search" enterkeyhint="search" placeholder="Nome di una squadra o di un torneo" aria-label="Cerca squadre e tornei" autocomplete="off" value="${esc(F.q)}" oninput="fanSearch(this.value)"></div>
