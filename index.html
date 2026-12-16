@@ -94,6 +94,8 @@ button.s{min-height:40px;padding:7px 14px;font-size:14px}
 .match-detail-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start;width:100%;min-width:0}.match-detail-row>div{min-width:0;width:100%;max-width:100%}
 input[type=date],input[type=time],input[type=datetime-local],.match-detail-row input[type=time],.match-detail-row input[type=date]{display:block!important;-webkit-appearance:none!important;appearance:none!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;height:46px!important;min-height:46px!important;margin:0!important;padding:0 14px!important;line-height:46px!important;text-align:left!important;overflow:hidden;border-radius:12px;background:var(--bg)}
 input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left!important;height:46px;line-height:46px;margin:0;padding:0;min-height:0}
+.fut .dtag{background:rgba(0,0,0,.55);color:#fff}
+.dtag{display:inline-block;font-size:.62em;font-weight:800;letter-spacing:.04em;line-height:1;padding:2px 5px;border-radius:6px;margin-left:5px;vertical-align:.18em;background:var(--ac);color:var(--on,#fff)}
 .tag{display:inline-block;background:var(--ac2);color:var(--ac);border-radius:8px;padding:2px 9px;font-size:12px;font-weight:700}
 .gold{color:var(--ac);font-weight:700;font-size:14px}
 .ic{width:1em;height:1em;vertical-align:-.14em;flex:0 0 auto}.ic.y{color:#f5c518}.ic.r{color:#ff5a5a}
@@ -338,7 +340,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=42"></script><script src="match-report.js?v=49"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=43"></script><script src="match-report.js?v=49"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -572,6 +574,9 @@ function ovr(m,f){
 function staffStats(m){const ms=S.matches.filter(x=>x.tid===m.tid&&x.played&&inSeason(x)&&(x.present||[]).includes(m.id)),p=ms.length,v=ms.filter(x=>x.gf>x.ga).length,n=ms.filter(x=>x.gf===x.ga).length,gf=ms.reduce((a,x)=>a+(+x.gf||0),0),gs=ms.reduce((a,x)=>a+(+x.ga||0),0);
   return {p,v,n,s:p-v-n,gf,gs,pct:p?Math.round(v/p*100):0,gfp:p?(gf/p).toFixed(1):"0.0",gsp:p?(gs/p).toFixed(1):"0.0"}}
 const isStaff=m=>m&&m.role==="dirigente";
+// Dirigente che gioca anche: carta da giocatore con i poteri (admin) e il distintivo DIR accanto al nome
+const dirGioc=m=>!!m&&m.role==="giocatore"&&!!m.admin;
+const dirTag=m=>dirGioc(m)?`<span class="dtag" title="Dirigente">DIR</span>`:"";
 function fut(m,ctl){
   const t=stats(m),player=m.role==="giocatore",ini=esc((m.nick||"?").slice(0,1).toUpperCase());
   const ph=m.photo?`<img loading="lazy" decoding="async" class="ph" src="${safeSrc(m.photo)}" alt="">`:`<div class="ph">${ini}</div>`;
@@ -583,7 +588,7 @@ function fut(m,ctl){
   <div class="mu" style="text-align:center;margin-top:4px">${esc(m.name||"")}${ctl?(m.uid?"":" · senza account"):""}</div>${ctl||""}</div>`}
   return `<div class="card" style="padding:0;border:0;background:none"><div class="fut ${tier} ${m.uid?"":"ng"}" onclick="S.pd='${m.id}';render()" style="cursor:pointer">
   ${player?`<div class="ov">${o}</div>`:""}${player&&typeof unavail==="function"?unavailTag(m):""}<div class="ps">${ps}</div>${(()=>{const l=S.teams.find(t=>t.id===m.tid)?.logo;return l?`<img loading="lazy" decoding="async" class="cr" src="${safeSrc(l)}" alt="">`:""})()}${m.role==="giocatore"?`<div class="nm">#${esc(m.num)}</div>`:""}
-  ${ph}<div class="nk">${esc(m.nick)}${m.captain?" ©":""}</div>
+  ${ph}<div class="nk">${esc(m.nick)}${m.captain?" ©":""}${dirTag(m)}</div>
   ${player?`<div class="st"><div><b>${t.g}</b>GOL</div><div><b>${t.a}</b>ASS</div><div><b>${t.p}</b>PRES</div></div>${badgeIcons(m)}`:isStaff(m)?badgeIcons(m):""}</div>
   <div class="mu" style="text-align:center;margin-top:4px">${esc(m.name||"")}${ctl?(m.uid?"":" · senza account"):""}</div>${ctl||""}</div>`}
 
@@ -718,7 +723,7 @@ function rosaBody(ms,ctl){
   const bar=`<div class="rfl"><button class="chip${f?"":" on"}" onclick="setRf('')">Tutti <i>${ms.length}</i></button>${gs.map(([k,n,l])=>`<button class="chip${f===k?" on":""}" onclick="setRf('${k}')">${n} <i>${l.length}</i></button>`).join("")}</div>`;
   const lv=getRv()==="list",sw=`<div class="seg"><button class="${lv?"":"on"}" onclick="setRv('cards')" aria-label="Carte">${ic("grid")}</button><button class="${lv?"on":""}" onclick="setRv('list')" aria-label="Lista">${ic("list")}</button></div>`;
   const row=m=>{const pl=m.role==="giocatore",ph=m.photo?`<img loading="lazy" decoding="async" class="crest sm" src="${safeSrc(m.photo)}" alt="">`:`<div class="crest sm">${esc((m.nick||"?")[0].toUpperCase())}</div>`;
-    return `<div class="pl" data-q="${esc(rosaQ(m))}" onclick="S.pd='${m.id}';render()"><span class="n">${pl?esc(m.num||"–"):""}</span>${ph}<span class="nk2">${esc(m.nick)}${m.captain?" ©":""}</span><span class="tag">${pl?esc(m.pos||"?"):"DIR"}</span><span class="o">${pl?ovr(m):""}</span></div>`};
+    return `<div class="pl" data-q="${esc(rosaQ(m))}" onclick="S.pd='${m.id}';render()"><span class="n">${pl?esc(m.num||"–"):""}</span>${ph}<span class="nk2">${esc(m.nick)}${m.captain?" ©":""}${dirTag(m)}</span><span class="tag">${pl?esc(m.pos||"?"):"DIR"}</span><span class="o">${pl?ovr(m):""}</span></div>`};
   const q=(S.rq||"").trim().toLowerCase(),vis=l=>q?l.filter(m=>rosaQ(m).includes(q)):l,srch=`<input id="rq" type="search" placeholder="Cerca nella rosa…" aria-label="Cerca nella rosa" autocomplete="off" value="${esc(S.rq||"")}" oninput="rosaSearch(this.value)" style="margin:8px 0">`;
   return `<div class="tool"><h2>Rosa · ${ms.length}</h2>${sw}</div>${srch}`+bar+(gs.filter(g=>!f||g[0]===f).map(([k,n,l0])=>{const l=vis(l0);return l.length?`<h2 class="rh">${n} · ${l.length}</h2>${lv?`<div class="card" style="padding:4px 10px">${l.map(row).join("")}</div>`:`<div class="grid">${l.map(m=>`<div data-q="${esc(rosaQ(m))}">${fut(m,ctl(m))}</div>`).join("")}</div>`}`:""}).join("")||(q?`<p class="mu">Nessun risultato.</p>`:emptyState("users","Rosa vuota","Condividi il codice invito dal Profilo oppure aggiungi i membri a mano.","")))+`<p class="mu" id="rnone2" style="display:none">Nessun risultato.</p>`}
 function getRv(){if(!S.rv){let r=null;try{r=localStorage.getItem("rv")}catch(e){}S.rv=r==="list"?"list":"cards"}return S.rv}
@@ -736,15 +741,20 @@ function rosaView(t,mgr){
   <label>Ruolo</label><select id="ar" onchange="$('apf').style.display=this.value==='giocatore'?'block':'none'"><option value="giocatore">Giocatore</option><option value="dirigente">Dirigente</option></select>
   <div id="apf">${posFields("a")}</div><p><button class="p" onclick="addManual()">Aggiungi</button></p></div></details>`:""}`}
 function rosaCtl0(m,mgr,compact){
-  const me=!!m.uid&&m.uid===S.uid,hh=(mgr||me)?`<div class="row" style="justify-content:center;margin-top:4px"><button class="s" onclick="openEdit('${m.id}')">Modifica</button>${isDir()?`<button class="s" onclick="switchRole('${m.id}')">${m.role==="dirigente"?"Diventa giocatore":"Diventa dirigente"}</button>`:""}${isDir()&&m.role==="giocatore"?`<button class="s" onclick="setCap('${m.id}')">${m.captain?"Togli ©":"Capitano"}</button>`:""}${mgr&&!me?`<button class="s d" onclick="ask({title:'Rimuovere questo membro?',msg:'Verrà tolto dalla rosa della squadra.',ok:'Rimuovi',danger:1,fn:()=>del('members/${m.id}')})">Rimuovi</button>`:""}</div>`:"";return compact&&hh?`<details class="mng"><summary>Gestisci</summary>${hh}</details>`:hh;}
+  const me=!!m.uid&&m.uid===S.uid,hh=(mgr||me)?`<div class="row" style="justify-content:center;margin-top:4px"><button class="s" onclick="openEdit('${m.id}')">Modifica</button>${isDir()?(m.role==="dirigente"?`<button class="s" onclick="switchRole('${m.id}')">Diventa giocatore</button><button class="s" onclick="becomePlayer('${m.id}',1)">Gioca anche</button>`:dirGioc(m)?`<button class="s" onclick="switchRole('${m.id}')">Solo dirigente</button><button class="s" onclick="setPowers('${m.id}',0)">Solo giocatore</button>`:`<button class="s" onclick="switchRole('${m.id}')">Diventa dirigente</button>${m.uid?`<button class="s" onclick="setPowers('${m.id}',1)">Anche dirigente</button>`:""}`):""}${isDir()&&m.role==="giocatore"?`<button class="s" onclick="setCap('${m.id}')">${m.captain?"Togli ©":"Capitano"}</button>`:""}${mgr&&!me?`<button class="s d" onclick="ask({title:'Rimuovere questo membro?',msg:'Verrà tolto dalla rosa della squadra.',ok:'Rimuovi',danger:1,fn:()=>del('members/${m.id}')})">Rimuovi</button>`:""}</div>`:"";return compact&&hh?`<details class="mng"><summary>Gestisci</summary>${hh}</details>`:hh;}
 function addManual(){const r=v("ar");if(!v("an"))return;
   set("members/"+rid()+rid(),{tid:S.tid,uid:null,nick:v("an"),name:v("aq"),role:r,pos:r==="giocatore"?v("apos"):"",num:r==="giocatore"?v("anum"):"",photo:"",captain:false})}
 function setCap(id){if(!isDir())return;{const c=S.members.find(x=>x.id===id);if(c&&c.captain&&c.uid===S.uid&&!c.admin&&!managersOf(c.tid,c.id).length)return toast("Sei l’unico che gestisce la squadra: nomina prima un altro dirigente.")}
   S.members.filter(m=>m.tid===S.tid&&m.captain&&m.id!==id).forEach(m=>S.db.doc("members/"+m.id).update({captain:false}));
   const m=S.members.find(x=>x.id===id);S.db.doc("members/"+id).update({captain:!m.captain})}
 
+// Poteri a un giocatore (dirigente che gioca) o tolti: il fondatore li tiene sempre
+function setPowers(id,on){if(!isDir())return;const m=S.members.find(x=>x.id===id);if(!m)return;const t=S.teams.find(x=>x.id===m.tid);
+  if(!on&&t&&t.owner===m.uid)return toast("È il fondatore della squadra: tiene sempre i poteri.");
+  if(!on&&!m.captain&&m.uid===S.uid&&!managersOf(m.tid,m.id).length)return toast("Sei l’unico dirigente: nomina prima un altro dirigente.");
+  S.db.doc("members/"+id).update({admin:!!on});toast(on?(m.nick||"Il giocatore")+" ora è anche dirigente: gioca e ha tutti i poteri.":(m.nick||"Il giocatore")+" ora è solo giocatore.")}
 function switchRole(id){if(!isDir())return;const m=S.members.find(x=>x.id===id);if(!m)return;
-  if(m.role==="dirigente"&&m.uid===S.uid&&!m.admin&&!managersOf(m.tid,m.id).length)return toast("Sei l’unico dirigente: nomina prima un altro dirigente.");
+  {const t=S.teams.find(x=>x.id===m.tid);if(m.role==="dirigente"&&m.uid===S.uid&&!(t&&t.owner===m.uid)&&!managersOf(m.tid,m.id).length)return toast("Sei l’unico dirigente: usa “Gioca anche” per giocare tenendo i poteri.")}
   if(m.role==="dirigente")becomePlayer(id);
   else S.db.doc("members/"+id).update({role:"dirigente",captain:false})}
 
@@ -827,19 +837,19 @@ function editCard(m){if(!m)return"";const g=m.role==="giocatore";
   return `<div><h2 style="margin-top:0">Modifica carta</h2>
   <label>Soprannome</label><input id="en" value="${esc(m.nick)}"><label>Nome e cognome</label><input id="eq" value="${esc(m.name||"")}">
   ${isDir()?`<label>Descrizione del soprannome</label><textarea id="edesc" rows="4" placeholder="Perché si chiama così? (facoltativa)">${esc(m.desc||"")}</textarea>`:""}
-  ${isDir()?`<label>Ruolo nella squadra</label><select id="er" onchange="$('epf').style.display=this.value==='giocatore'?'block':'none'"><option value="giocatore" ${g?"selected":""}>Giocatore</option><option value="dirigente" ${g?"":"selected"}>Dirigente</option></select>`:""}
+  ${isDir()?`<label>Ruolo nella squadra</label><select id="er" onchange="$('epf').style.display=this.value!=='dirigente'?'block':'none'"><option value="giocatore" ${g&&!m.admin?"selected":""}>Giocatore</option><option value="dg" ${dirGioc(m)?"selected":""}>Dirigente e giocatore</option><option value="dirigente" ${g?"":"selected"}>Dirigente</option></select>`:""}
   <div id="epf" style="display:${g?"block":"none"}"><div class="row"><div><label>Ruolo in campo</label><select id="epos">${Object.entries(POS).map(([k,n])=>`<option value="${k}" ${m.pos===k?"selected":""}>${n}</option>`).join("")}</select></div><div><label>Numero maglia</label><input id="enum" type="number" min="0" max="99" value="${esc(m.num||"")}"></div></div>
   <label for="einj">Infortunato fino al (facoltativo)</label><div class="row"><input id="einj" type="date" value="${esc(m.inj||"")}" style="flex:1"><button type="button" class="s" onclick="$('einj').value=''">Disponibile</button></div><p class="mu" style="margin:4px 0 0;white-space:normal">Fino a quella data compare tra gli indisponibili della prossima partita.</p></div>
   <label for="eig">Instagram (facoltativo)</label><input id="eig" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="60" placeholder="@nomeutente" value="${esc(igUser(m.ig)?"@"+igUser(m.ig):"")}"><p class="mu" style="margin:4px 0 0;white-space:normal">Chi apre la tua carta, anche un tifoso, vedrà il link al profilo.</p>
   <label>Nuova foto (facoltativa)</label><input type="file" accept="image/*" onchange="pickPhoto(this)">
   <div class="err" id="sheet-err"></div><div class="row" style="margin-top:12px"><button class="p" onclick="saveEdit('${m.id}')">Salva</button><button onclick="closeSheet()">Annulla</button></div></div>`}
-async function saveEdit(id){const m=S.members.find(x=>x.id===id),t=S.teams.find(x=>x.id===m.tid),r=isDir()&&$("er")?v("er"):m.role;
+async function saveEdit(id){const m=S.members.find(x=>x.id===id),t=S.teams.find(x=>x.id===m.tid),r0=isDir()&&$("er")?v("er"):(dirGioc(m)?"dg":m.role),r=r0==="dg"?"giocatore":r0;
   if(!v("en"))return sheetErr("Il soprannome è obbligatorio.");
   if(r==="giocatore"&&!v("enum"))return sheetErr("Indica il numero di maglia.");
   if($("eig")&&v("eig")&&!igUser(v("eig")))return sheetErr("Nome Instagram non valido: scrivi solo il nome utente, per esempio @mario.rossi");
-  if(m.uid===S.uid&&m.role==="dirigente"&&r==="giocatore"&&!m.admin&&!managersOf(m.tid,m.id).length)return sheetErr("Sei l’unico dirigente: nomina prima un altro dirigente.");
+  if(m.uid===S.uid&&(m.role==="dirigente"||m.admin)&&r0==="giocatore"&&!m.captain&&!(t&&t.owner===m.uid)&&!managersOf(m.tid,m.id).length)return sheetErr("Sei l’unico dirigente: nomina prima un altro dirigente.");
   S.err="";const d={nick:v("en"),name:v("eq"),role:r,pos:r==="giocatore"?v("epos"):(m.pos||""),num:r==="giocatore"?v("enum"):(m.num||"")};
-  if(r==="dirigente")d.captain=false;else d.admin=!!(m.admin||(t&&t.owner===m.uid));
+  if(r==="dirigente")d.captain=false;else d.admin=r0==="dg"||!!(t&&t.owner===m.uid)||(!isDir()&&!!m.admin);
   if(photoData)d.photo=photoData;
   if($("eig"))d.ig=igUser(v("eig"));
   if(isDir()&&$("edesc"))d.desc=v("edesc");
@@ -929,7 +939,7 @@ function playerModal(id,inline){
   ${pl?(typeof playerViz==="function"?playerViz(m):"")+badgePanel(m)+shareBtns(m):""}${S.tab==="rosa"?rosaCtl(m):""}${isStaff(m)?"":`<h2>Partite</h2>${rows||emptyState("ball","Nessuna partita giocata","Qui vedrai gol, assist e cartellini partita per partita.","")}`}`;
   if(inline)return info;
   return `<div class="pmw" onclick="if(event.target===this){S.pd=null;render()}"><div class="pm"><button class="s" style="float:right" onclick="S.pd=null;render()">✕ Chiudi</button>
-  <h2 style="margin-top:0">${esc(m.nick)}${m.captain?" ©":""}</h2><div class="mu">${esc([m.name,m.role==="dirigente"?"Dirigente":POS[m.pos],pl&&m.num?"#"+m.num:""].filter(Boolean).join(" · "))}</div>
+  <h2 style="margin-top:0">${esc(m.nick)}${m.captain?" ©":""}${dirTag(m)}</h2><div class="mu">${esc([m.name,m.role==="dirigente"?"Dirigente":dirGioc(m)?"Dirigente e "+String(POS[m.pos]||"giocatore").toLowerCase():POS[m.pos],pl&&m.num?"#"+m.num:""].filter(Boolean).join(" · "))}</div>
   ${info}</div></div>`}
 // Scheda "Io": la propria carta, la presenza alla prossima partita e le proprie statistiche; impostazioni e profilo dall'ingranaggio
 function ioView(t,can){
@@ -1301,4 +1311,4 @@ boot();
 </script><!-- Vercel: visite (Web Analytics) e velocità reale (Speed Insights). Non raccolgono dati personali. -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script><script defer src="/_vercel/speed-insights/script.js"></script>
-<script src="rendering.js?v=18"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=18"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=4"></script><script src="admin.js?v=2"></script><script src="ruoli.js?v=1"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
+<script src="rendering.js?v=18"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=18"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=4"></script><script src="admin.js?v=3"></script><script src="ruoli.js?v=2"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
