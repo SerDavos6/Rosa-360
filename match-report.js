@@ -345,7 +345,7 @@ async function matchReportBlob(x,options={}){
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Immagine non disponibile')),'image/png'));
 }
 // ===== Formazione: storia 1080×1920 con maglie numerate =====
-const FORMATION_LAYOUTS=[['campo','Campo'],['lavagna','Lavagna'],['spogliatoio','Spogliatoio'],['poster','Poster'],['lista','Lista'],['carte','Carte'],['minimal','Essenziale']];
+const FORMATION_LAYOUTS=[['campo','Campo'],['lavagna','Lavagna'],['notte','Notturna'],['tattica','Tattica'],['stadio','Stadio'],['meta','Mezzo campo'],['colori','A colori']];
 function formationBench(x){const ids=new Set(formationData(x).players.filter(Boolean).map(String)),present=new Set((x.present||[]).map(String));return matchRoster(x).filter(m=>m.role==='giocatore'&&present.has(String(m.id))&&!ids.has(String(m.id)))}
 function formationPositions(scheme){return ({
   "3-1":[[.5,.83],[.18,.47],[.5,.53],[.82,.47],[.5,.16]],
@@ -426,14 +426,29 @@ function futsalLines(ctx,px,py,pw,ph,color,width){
 }
 function drawStarters(ctx,x,P,area,w,o){
   const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],pos=formationPositions(f.scheme),k=fxScale(f.size);w=w*k;
-  f.players.forEach((id,i)=>{const m=id&&mbr(x,id);if(!m||!pos[i])return;const cx=area.x+area.w*pos[i][0],cy=area.y+area.h*pos[i][1];jerseyCard(ctx,m,cx,cy-w*.62,w,P,{...o,keeper:labels[i]==='P',...(k<1?{maxW:Math.min(w*1.6,area.w/(Math.max(...f.scheme.split('-').map(Number))+.3)),size:Math.round(w*.2)}:{})})});
+  f.players.forEach((id,i)=>{const m=id&&mbr(x,id);if(!m||!pos[i])return;const cx=area.x+area.w*pos[i][0],cy=area.y+area.h*pos[i][1];if(o.token)return tokenCard(ctx,m,cx,cy-w*.15,w*(k<1?.42:.36),P,labels[i]==='P',{size:Math.round(w*(k<1?.24:.2)),maxW:Math.min(w*1.5,area.w/(Math.max(...f.scheme.split('-').map(Number))+.3))});jerseyCard(ctx,m,cx,cy-w*.62,w,P,{...o,keeper:labels[i]==='P',...(k<1?{maxW:Math.min(w*1.6,area.w/(Math.max(...f.scheme.split('-').map(Number))+.3)),size:Math.round(w*.2)}:{})})});
 }
+// pedina della Tattica: cerchio col numero e soprannome sotto
+function tokenCard(ctx,m,cx,cy,r,P,keeper,o={}){const c=keeper?P.keeper:P.accent;ctx.save();ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=r*.4;ctx.shadowOffsetY=r*.15;ctx.fillStyle=c;ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();ctx.restore();
+  ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=Math.max(3,r*.09);ctx.beginPath();ctx.arc(cx,cy,r-ctx.lineWidth/2,0,Math.PI*2);ctx.stroke();
+  ctx.fillStyle=fxContrast(c);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`700 ${Math.round(r*(String(m.num||'').length>1?.95:1.1))}px Oswald, sans-serif`;ctx.fillText(m.num||'•',cx,cy+r*.05);ctx.textBaseline='alphabetic';
+  if(m.captain){ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(cx+r*.75,cy-r*.75,r*.3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#111';ctx.font=`700 ${Math.round(r*.38)}px Oswald, sans-serif`;ctx.fillText('C',cx+r*.75,cy-r*.62)}
+  const label=(m.nick||m.name||'').toUpperCase(),size=fitFormationName(ctx,label,o.maxW||r*3.4,o.size||Math.round(r*.5),14);ctx.font=`700 ${size}px Oswald, sans-serif`;ctx.fillStyle=o.ink||P.text;ctx.fillText(label,cx,cy+r+size*1.15);return cy+r+size*1.4}
+// linee del campo in coordinate 0–1, disegnate su un'area o con una funzione map(u,v)->[x,y] (prospettiva)
+function pitchPaths(ctx,A,n,o){const map=o.map||((u,v)=>[A.x+u*A.w,A.y+v*A.h]),asp=o.asp||(A.w/A.h),m=.025,L=[];
+  const rect=(u0,v0,u1,v1)=>L.push([[u0,v0],[u1,v0],[u1,v1],[u0,v1],[u0,v0]]),arc=(cu,cv,r,a0,a1)=>{const p=[];for(let i=0;i<=40;i++){const a=a0+(a1-a0)*i/40;p.push([cu+r*Math.cos(a),cv+r*Math.sin(a)*asp])}L.push(p)};
+  rect(m,m,1-m,1-m);L.push([[m,.5],[1-m,.5]]);arc(.5,.5,n===5?.11:.1,0,Math.PI*2);
+  if(n===5){arc(.5,m,.19,0,Math.PI);arc(.5,1-m,.19,Math.PI,Math.PI*2)}
+  else{const bw=n===11?.6:.52,bd=n===11?.15:.14;rect(.5-bw/2,m,.5+bw/2,m+bd);rect(.5-bw/2,1-m-bd,.5+bw/2,1-m);
+    if(n===11){rect(.36,m,.64,m+.055);rect(.36,1-m-.055,.64,1-m);arc(.5,m+bd*.72,.075,Math.PI*.2,Math.PI*.8);arc(.5,1-m-bd*.72,.075,Math.PI*1.2,Math.PI*1.8)}}
+  ctx.strokeStyle=o.color;ctx.lineWidth=o.width;ctx.lineJoin='round';for(const p of L){ctx.beginPath();p.forEach(([u,v],i)=>{const [a,b]=map(u,v);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.stroke()}
+  ctx.fillStyle=o.color;for(const v of n===5?[.5,m+.12,1-m-.12]:[.5,m+(n===11?.15:.14)*.72,1-m-(n===11?.15:.14)*.72]){const [a,b]=map(.5,v);ctx.beginPath();ctx.arc(a,b,o.width*1.6,0,Math.PI*2);ctx.fill()}}
 function drawBench(ctx,bench,P,top,o={}){
   if(!bench.length)return top;const W=1080,ink=o.ink||P.text;
   ctx.textAlign='center';ctx.fillStyle=ink;ctx.font='700 34px Oswald, sans-serif';if('letterSpacing' in ctx)ctx.letterSpacing='6px';ctx.fillText(o.title||'PANCHINA',W/2,top);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
   ctx.fillStyle=P.accent;ctx.fillRect(W/2-60,top+16,120,5);
   const per=6,shown=bench.slice(0,o.max||12),rows=Math.ceil(shown.length/per);let y=top+52,bottom=y;
-  for(let r=0;r<rows;r++){const row=shown.slice(r*per,r*per+per),gap=150,x0=W/2-(row.length-1)*gap/2;row.forEach((m,i)=>{bottom=jerseyCard(ctx,m,x0+i*gap,y,92,P,{plate:false,ink,size:22,maxW:140})});y+=158}
+  for(let r=0;r<rows;r++){const row=shown.slice(r*per,r*per+per),gap=150,x0=W/2-(row.length-1)*gap/2;row.forEach((m,i)=>{bottom=o.token?tokenCard(ctx,m,x0+i*gap,y+40,38,P,m.pos==='P',{ink,size:22,maxW:140}):jerseyCard(ctx,m,x0+i*gap,y,92,P,{plate:false,ink,size:22,maxW:140})});y+=158}
   if(bench.length>shown.length){ctx.fillStyle=ink;ctx.font='500 24px Oswald, sans-serif';ctx.fillText('+'+(bench.length-shown.length)+' ALTRI',W/2,bottom+34);bottom+=40}
   return bottom;
 }
@@ -459,71 +474,62 @@ async function formationStoryBlob(x,options={}){
     ctx.save();ctx.setLineDash([18,14]);pitchLines(ctx,px,py,pw,ph,fxMix(P.text,bg,.7),4,f.size);ctx.restore();
     drawStarters(ctx,x,P,{x:px,y:py,w:pw,h:ph},176,{plate:P.accent,ink:fxContrast(P.accent)});
     drawBench(ctx,bench,P,1490);formationFooter(ctx,P.accent);
-  }else if(layout==='spogliatoio'){
-    for(let i=0;i<W;i+=180){ctx.fillStyle=i/180%2?'rgba(255,255,255,.035)':'rgba(0,0,0,.12)';ctx.fillRect(i,0,180,H);ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(i,0,3,H)}
-    const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,'rgba(0,0,0,.35)');shade.addColorStop(.4,'rgba(0,0,0,0)');shade.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
-    formationHeader(ctx,x,team,P,logos,140,P.text);
-    const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],slots=f.players.map((id,i)=>({m:id&&mbr(x,id),label:labels[i]})).filter(s=>s.m);
-    // calcio a 5: 3 + 2 appesi; formati più grandi: 4 per sbarra, maglie più piccole
-    const per=slots.length>5?4:3,nr=Math.max(1,Math.ceil(slots.length/per)),step=nr<=2?450:Math.min(450,900/nr),sk=Math.min(per===4?.82:1,nr<=2?1:(step-40)/400);
-    const rails=Array.from({length:nr},(_,r)=>[560+r*step,slots.slice(r*per,r*per+per)]);
-    for(const [ry,row] of rails){if(!row.length)continue;ctx.fillStyle=fxMix(P.accent,'#000000',.2);reportRoundRect(ctx,90,ry-9,900,18,9);ctx.fill();ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(100,ry-6,880,4);
-      const gap=per===4?235:320,x0=W/2-(row.length-1)*gap/2;row.forEach((s,i)=>{const cx=x0+i*gap,w=230*sk,top=ry+64*sk;
-        ctx.strokeStyle='#c9ccd1';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.arc(cx,ry+4,16,Math.PI,Math.PI*2.4);ctx.stroke();ctx.beginPath();ctx.moveTo(cx,ry+22);ctx.lineTo(cx-w*.38,top+10);ctx.moveTo(cx,ry+22);ctx.lineTo(cx+w*.38,top+10);ctx.stroke();ctx.lineCap='butt';
-        jerseyCard(ctx,s.m,cx,top,w,P,{keeper:s.label==='P',role:formationRoleName(s.label),size:Math.round(34*Math.max(sk,.7)),maxW:gap-20})})}
+  }else if(layout==='notte'){
+    // Notturna: stadio di sera, fari dagli angoli e campo che si accende al centro
+    const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#05070d');sky.addColorStop(1,fxMix(bg,'#000000',.4));ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+    for(const sx of [0,W]){const g=ctx.createRadialGradient(sx,40,10,sx,40,1500);g.addColorStop(0,'rgba(255,255,240,.42)');g.addColorStop(.35,'rgba(255,255,240,.08)');g.addColorStop(1,'rgba(255,255,240,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(sx,40);ctx.lineTo(W/2+(sx?-120:120),H);ctx.lineTo(sx?-200:W+200,H);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#fffbe8';for(let i=0;i<3;i++)for(let j=0;j<2;j++){ctx.beginPath();ctx.arc(sx?W-40-i*26:40+i*26,34+j*24,8,0,Math.PI*2);ctx.fill()}}
+    formationHeader(ctx,x,team,P,logos,160,P.text);
+    const A={x:70,y:430,w:940,h:1000},f=formationData(x);
+    ctx.save();reportRoundRect(ctx,A.x,A.y,A.w,A.h,26);ctx.clip();for(let i=0;i<12;i++){ctx.fillStyle=i%2?'#0f3d27':'#134a30';ctx.fillRect(A.x,A.y+i*A.h/12,A.w,A.h/12+1)}
+    const lit=ctx.createRadialGradient(W/2,A.y+A.h*.45,80,W/2,A.y+A.h*.45,700);lit.addColorStop(0,'rgba(190,255,200,.22)');lit.addColorStop(1,'rgba(0,0,0,.55)');ctx.fillStyle=lit;ctx.fillRect(A.x,A.y,A.w,A.h);
+    pitchPaths(ctx,A,f.size,{color:'rgba(235,255,240,.7)',width:4});ctx.restore();
+    ctx.save();ctx.shadowColor=P.accent;ctx.shadowBlur=40;drawStarters(ctx,x,P,A,170,{plate:'rgba(0,0,0,.7)'});ctx.restore();
     drawBench(ctx,bench,P,1500);formationFooter(ctx,P.accent);
-  }else if(layout==='lista'){
-    // Elenco stile TV: numero di maglia, nome e ruolo dei cinque titolari, panchina sotto
-    const glow=ctx.createRadialGradient(W/2,0,60,W/2,0,1100);glow.addColorStop(0,P.accent);glow.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.3;ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;
+  }else if(layout==='tattica'){
+    // Tattica: lavagna magnetica con pedine numerate al posto delle maglie
+    ctx.fillStyle=fxMix(bg,'#1b2a3a',.55);ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle=fxMix(P.text,bg,.9);ctx.lineWidth=1;for(let gx=0;gx<W;gx+=60){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke()}for(let gy=0;gy<H;gy+=60){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke()}
     formationHeader(ctx,x,team,P,logos,140,P.text);
-    const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],rows=f.players.map((id,i)=>({m:id&&mbr(x,id),label:labels[i]})).filter(s=>s.m);
-    ctx.textAlign='left';ctx.fillStyle=P.accent;ctx.font='700 30px Oswald, sans-serif';if('letterSpacing' in ctx)ctx.letterSpacing='8px';ctx.fillText('TITOLARI · '+f.scheme,90,455);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
-    // con più di 5 titolari le righe si stringono per stare tutte prima della panchina
-    const rh=Math.min(172,Math.floor(900/Math.max(5,rows.length))),bh=rh-22,z=bh/150;
-    rows.forEach((s,i)=>{const y=485+i*rh,ink=fxContrast(P.accent);
-      ctx.fillStyle='rgba(255,255,255,.07)';reportRoundRect(ctx,80,y,920,bh,28*z);ctx.fill();
-      ctx.fillStyle=s.label==='P'?P.keeper:P.accent;reportRoundRect(ctx,80,y,170,bh,28*z);ctx.fill();
-      ctx.fillStyle=s.label==='P'?fxContrast(P.keeper):ink;ctx.textAlign='center';ctx.font=`700 ${Math.round(96*z)}px Oswald, sans-serif`;ctx.fillText(s.m.num||'–',165,y+112*z);
-      ctx.textAlign='left';ctx.fillStyle=P.text;const nm=(s.m.nick||s.m.name||'').toUpperCase();ctx.font=`700 ${fitFormationName(ctx,nm,560,Math.round(72*z),Math.round(36*Math.max(z,.75)))}px Oswald, sans-serif`;ctx.fillText(nm+(s.m.captain?' ©':''),290,y+(z<1?bh*.68:92));
-      // righe strette: il ruolo va a destra sulla stessa riga del nome
-      ctx.globalAlpha=.7;ctx.font=`500 ${Math.round(28*Math.max(z,.8))}px Oswald, sans-serif`;if(z<1){ctx.textAlign='right';ctx.fillText(formationRoleName(s.label).toUpperCase(),975,y+bh*.66);ctx.textAlign='left'}else ctx.fillText(formationRoleName(s.label).toUpperCase(),292,y+130);ctx.globalAlpha=1});
-    drawBench(ctx,bench,P,1400,{max:6});formationFooter(ctx,P.accent,1850);
-  }else if(layout==='carte'){
-    // Cinque carte in stile figurina: overall, ruolo, foto o iniziale, soprannome
-    const glow=ctx.createRadialGradient(W/2,H/2,60,W/2,H/2,1100);glow.addColorStop(0,P.accent);glow.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.25;ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;
+    const A={x:70,y:420,w:940,h:1020},f=formationData(x),ink=fxContrast(P.accent);
+    ctx.strokeStyle=fxMix(P.text,bg,.3);ctx.lineWidth=8;reportRoundRect(ctx,A.x-12,A.y-12,A.w+24,A.h+24,30);ctx.stroke();
+    pitchPaths(ctx,A,f.size,{color:fxMix(P.text,bg,.35),width:4});
+    ctx.save();ctx.globalAlpha=.85;ctx.fillStyle=P.accent;ctx.font='700 34px Oswald, sans-serif';ctx.textAlign='left';ctx.fillText(f.scheme,A.x+20,A.y+A.h-26);ctx.restore();
+    drawStarters(ctx,x,P,A,170,{token:true});
+    drawBench(ctx,bench,P,1510,{token:true});formationFooter(ctx,P.accent);
+  }else if(layout==='stadio'){
+    // Stadio: campo in prospettiva, come visto dalla tribuna; i giocatori in fondo sono più piccoli
+    const glow=ctx.createRadialGradient(W/2,H*.45,60,W/2,H*.45,1100);glow.addColorStop(0,fxMix(P.accent,bg,.55));glow.addColorStop(1,bg);ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
     formationHeader(ctx,x,team,P,logos,140,P.text);
-    const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],slots=f.players.map((id,i)=>({m:id&&mbr(x,id),label:labels[i]})).filter(s=>s.m);
-    // calcio a 5: 3 + 2 carte; formati più grandi: righe da 4 con carte rimpicciolite
-    const per=slots.length>5?4:3,nr=Math.max(1,Math.ceil(slots.length/per)),cz=nr<=2?1:Math.min(1,880/(nr*450)),cw=290,ch=410,rowsC=Array.from({length:nr},(_,r)=>slots.slice(r*per,r*per+per));
-    const card=async(s,cx,cy)=>{const m=s.m,x0=cx-cw/2,g=ctx.createLinearGradient(x0,cy,x0+cw,cy+ch),c=s.label==='P'?P.keeper:P.accent;g.addColorStop(0,fxMix(c,'#ffffff',.25));g.addColorStop(1,fxMix(c,'#000000',.35));
-      ctx.save();ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=30;ctx.shadowOffsetY=12;ctx.fillStyle=g;reportRoundRect(ctx,x0,cy,cw,ch,34);ctx.fill();ctx.restore();ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=4;reportRoundRect(ctx,x0,cy,cw,ch,34);ctx.stroke();
-      const ink=fxContrast(c),o=m.tid&&typeof ovr==='function'&&m.role==='giocatore'?ovr(m):'';ctx.fillStyle=ink;ctx.textAlign='left';ctx.font='700 70px Oswald, sans-serif';ctx.fillText(o,x0+24,cy+82);ctx.font='700 30px Oswald, sans-serif';ctx.fillText(s.label,x0+28,cy+120);
-      if(typeof drawAv==='function')await drawAv(ctx,m,cx+40,cy+120,78,{...P,accent:ink});
-      ctx.textAlign='center';const nm=(m.nick||m.name||'').toUpperCase();ctx.font=`700 ${fitFormationName(ctx,nm,cw-40,46,24)}px Oswald, sans-serif`;ctx.fillText(nm,cx,cy+278);
-      ctx.fillRect(x0+40,cy+300,cw-80,3);ctx.font='700 64px Oswald, sans-serif';ctx.fillText(m.num?'#'+m.num:'',cx,cy+380);if(m.captain){ctx.font='700 34px Oswald, sans-serif';ctx.textAlign='right';ctx.fillText('©',x0+cw-22,cy+50)}};
-    for(let r=0;r<rowsC.length;r++){const row=rowsC[r],gap=per===4?240:320,y=450+r*450*cz;
-      for(let i=0;i<row.length;i++){const cx=W/2+(i-(row.length-1)/2)*gap;const k=Math.min(cz,per===4?.78:1);ctx.save();ctx.translate(cx,y);ctx.scale(k,k);ctx.translate(-cx,-y);await card(row[i],cx,y);ctx.restore()}}
-    drawBench(ctx,bench,P,1400,{max:6});formationFooter(ctx,P.accent,1850);
-  }else if(layout==='minimal'){
-    // Essenziale: modulo enorme e nomi in colonna, niente disegni
-    ctx.textAlign='center';ctx.fillStyle=P.accent;ctx.font='700 30px Oswald, sans-serif';if('letterSpacing' in ctx)ctx.letterSpacing='10px';ctx.fillText('FORMAZIONE',W/2,170);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
-    const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'];ctx.fillStyle=P.text;ctx.font='700 '+fitFormationName(ctx,f.scheme,960,300,150)+'px Oswald, sans-serif';ctx.fillText(f.scheme,W/2,470);
-    const vs=((team.name||'')+'  vs  '+(x.opp||'')).toUpperCase();ctx.font=`700 ${fitFormationName(ctx,vs,940,52,28)}px Oswald, sans-serif`;ctx.fillText(vs,W/2,570);
-    ctx.globalAlpha=.7;ctx.font='500 28px Oswald, sans-serif';ctx.fillText(reportFit(ctx,[dt(x.date).f,x.time?'ORE '+x.time:'',matchPlace(x)].filter(Boolean).join('   ·   ').toUpperCase(),920),W/2,620);ctx.globalAlpha=1;
-    ctx.fillStyle=P.accent;ctx.fillRect(W/2-60,660,120,6);
-    const on=f.players.map((id,i)=>[id&&mbr(x,id),i]).filter(a=>a[0]),sp=Math.min(150,Math.floor(760/Math.max(5,on.length))),mz=sp/150;
-    on.forEach(([m,i],j)=>{const y=790+j*sp;ctx.fillStyle=P.text;const cmp=mz<.8,nm=(cmp&&m.num?'#'+m.num+'  ':'')+(m.nick||m.name||'').toUpperCase()+(m.captain?' ©':'');ctx.font=`700 ${fitFormationName(ctx,nm,900,cmp?Math.round(sp*.66):96,cmp?24:44)}px Oswald, sans-serif`;ctx.fillText(nm,W/2,y);if(cmp)return;
-      ctx.fillStyle=P.accent;ctx.font=`500 ${Math.round(26*Math.max(mz,.8))}px Oswald, sans-serif`;if('letterSpacing' in ctx)ctx.letterSpacing='6px';ctx.fillText([m.num?'#'+m.num:'',formationRoleName(labels[i])].filter(Boolean).join('  ·  ').toUpperCase(),W/2,y+Math.round(42*Math.max(mz,.75)));if('letterSpacing' in ctx)ctx.letterSpacing='0px'});
-    if(bench.length){ctx.fillStyle=P.text;ctx.globalAlpha=.75;ctx.font='500 30px Oswald, sans-serif';wrapReport(ctx,'PANCHINA:  '+bench.map(m=>(m.nick||m.name||'').toUpperCase()).join('  ·  '),920).slice(0,3).forEach((l,i)=>ctx.fillText(l,W/2,1580+i*44));ctx.globalAlpha=1}
-    formationFooter(ctx,P.accent,1850);
+    const f=formationData(x),top=470,bot=1430,tw=700,bw=1040,cx=W/2,pr=(u,v)=>{const w=tw+(bw-tw)*v;return [cx+(u-.5)*w,top+(bot-top)*(v*.82+v*v*.18)]};
+    ctx.save();ctx.beginPath();[[0,0],[1,0],[1,1],[0,1]].forEach(([u,v],i)=>{const [a,b]=pr(u,v);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.closePath();ctx.clip();
+    for(let i=0;i<12;i++){const [,y0]=pr(.5,i/12),[,y1]=pr(.5,(i+1)/12);ctx.fillStyle=i%2?'#1c6340':'#21704a';ctx.fillRect(0,y0,W,y1-y0+1)}
+    const sh=ctx.createLinearGradient(0,top,0,bot);sh.addColorStop(0,'rgba(0,0,0,.35)');sh.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=sh;ctx.fillRect(0,top,W,bot-top);ctx.restore();
+    pitchPaths(ctx,{x:0,y:0,w:1,h:1},f.size,{color:'rgba(255,255,255,.8)',width:4,map:pr,asp:.75});
+    const labels=FORMATIONS[f.scheme],pos=formationPositions(f.scheme),k=fxScale(f.size);
+    f.players.map((id,i)=>[id&&mbr(x,id),i]).filter(a=>a[0]&&pos[a[1]]).sort((a,b)=>pos[a[1]][1]-pos[b[1]][1]).forEach(([m,i])=>{const [u,v]=pos[i],[px2,py2]=pr(u,v),d=.74+.26*v,w=180*k*d;
+      jerseyCard(ctx,m,px2,py2-w*.95,w,P,{keeper:labels[i]==='P',size:Math.round(w*.21),maxW:w*1.8})});
+    drawBench(ctx,bench,P,1500);formationFooter(ctx,P.accent);
+  }else if(layout==='meta'){
+    // Mezzo campo: solo la nostra metà, ingrandita, con l'area di rigore in basso e il cerchio di centrocampo in alto
+    const glow=ctx.createRadialGradient(W/2,H,60,W/2,H,1300);glow.addColorStop(0,fxMix(P.accent,bg,.5));glow.addColorStop(1,bg);ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+    formationHeader(ctx,x,team,P,logos,140,P.text);
+    const A={x:40,y:420,w:1000,h:1040},f=formationData(x);
+    ctx.save();reportRoundRect(ctx,A.x,A.y,A.w,A.h,0);ctx.clip();for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#1c6340':'#21704a';ctx.fillRect(A.x+i*A.w/8,A.y,A.w/8+1,A.h)}
+    const fade=ctx.createLinearGradient(0,A.y,0,A.y+220);fade.addColorStop(0,bg);fade.addColorStop(1,'rgba(0,0,0,0)');
+    pitchPaths(ctx,{x:A.x,y:A.y-A.h,w:A.w,h:A.h*2},f.size,{color:'rgba(255,255,255,.75)',width:5});ctx.fillStyle=fade;ctx.fillRect(A.x,A.y,A.w,220);ctx.restore();
+    drawStarters(ctx,x,P,{x:A.x+20,y:A.y+30,w:A.w-40,h:A.h-40},184,{});
+    drawBench(ctx,bench,P,1530);formationFooter(ctx,P.accent);
   }else{
-    const ink=fxContrast(P.accent);ctx.fillStyle=P.accent;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W,0);ctx.lineTo(W,560);ctx.lineTo(0,720);ctx.closePath();ctx.fill();
-    ctx.save();ctx.globalAlpha=.12;ctx.fillStyle=ink;ctx.font='700 300px Oswald, sans-serif';ctx.textAlign='left';ctx.fillText('LINE',-20,330);ctx.fillText('UP',560,640);ctx.restore();
-    ctx.fillStyle=bg;ctx.beginPath();ctx.moveTo(0,736);ctx.lineTo(W,576);ctx.lineTo(W,592);ctx.lineTo(0,752);ctx.closePath();ctx.globalAlpha=.6;ctx.fill();ctx.globalAlpha=1;
-    ctx.save();ctx.translate(W/2,150);ctx.rotate(-.05);ctx.fillStyle=ink;ctx.textAlign='center';ctx.font='700 italic 110px Caveat, cursive';ctx.fillText('Matchday',0,0);ctx.restore();
-    formationHeader(ctx,x,team,P,logos,210,ink,false);
-    drawStarters(ctx,x,P,{x:80,y:650,w:920,h:840},168,{plate:P.accent,ink});
-    drawBench(ctx,bench,P,1520,{max:6});formationFooter(ctx,P.accent,1850);
+    // A colori: campo nei colori della squadra, righe bianche
+    ctx.fillStyle=fxMix(P.accent,'#000000',.55);ctx.fillRect(0,0,W,H);
+    formationHeader(ctx,x,team,P,logos,140,'#ffffff');
+    const A={x:70,y:420,w:940,h:1000},f=formationData(x),c1=fxMix(P.accent,'#000000',.15),c2=fxMix(P.accent,'#000000',.28);
+    ctx.save();ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=40;ctx.shadowOffsetY=16;ctx.fillStyle=c1;reportRoundRect(ctx,A.x,A.y,A.w,A.h,30);ctx.fill();ctx.restore();
+    ctx.save();reportRoundRect(ctx,A.x,A.y,A.w,A.h,30);ctx.clip();for(let i=0;i<10;i++){ctx.save();ctx.translate(W/2,A.y+A.h/2);ctx.rotate(-Math.PI/4);ctx.fillStyle=i%2?c1:c2;ctx.fillRect(-900+i*180,-900,180,1800);ctx.restore()}
+    pitchPaths(ctx,A,f.size,{color:'rgba(255,255,255,.8)',width:5});ctx.restore();
+    drawStarters(ctx,x,{...P,shirt:'#ffffff',number:fxMix(P.accent,'#000000',.3)},A,172,{plate:'rgba(255,255,255,.95)',ink:fxMix(P.accent,'#000000',.5)});
+    drawBench(ctx,bench,{...P,text:'#ffffff'},1490);formationFooter(ctx,'#ffffff');
   }
   return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Immagine non disponibile')),'image/png'));
 }
@@ -1026,7 +1032,7 @@ function shareDefaults(team){const a=/^#[0-9a-f]{6}$/i.test((team&&team.color)||
 function setShareStyle(patch){const t=S.teams.find(x=>x.id===S.tid)||{},cur=t.shareStyle||{},m=k=>({...(cur[k]||cur.palette||{}),...(patch[k]||{})});S.db.doc('teams/'+S.tid).update({shareStyle:{...cur,...patch,palette:{},resultPalette:m('resultPalette'),formationPalette:m('formationPalette')}})}
 function resetShareColors(k){const t=S.teams.find(x=>x.id===S.tid)||{},cur=t.shareStyle||{},o=k==='resultPalette'?'formationPalette':'resultPalette';S.db.doc('teams/'+S.tid).update({shareStyle:{...cur,palette:{},[o]:cur[o]||cur.palette||{},[k]:{}}})}
 function shareStyleCard(t){
-  const s=t.shareStyle||{},def=shareDefaults(t),seg=(key,cur)=>'<div class="seg">'+RESULT_LAYOUTS.map(([k,n])=>`<button type="button" class="${(cur||'campo')===k?'on':''}" onclick="setShareStyle({${key}:'${k}'})">${n}</button>`).join('')+'</div>';
+  const s=t.shareStyle||{},def=shareDefaults(t),seg=(key,cur)=>'<div class="seg">'+(key==='formationLayout'?FORMATION_LAYOUTS:RESULT_LAYOUTS).map(([k,n])=>`<button type="button" class="${(cur||'campo')===k?'on':''}" onclick="setShareStyle({${key}:'${k}'})">${n}</button>`).join('')+'</div>';
   const colors=(pk,keys)=>{const pal={...def,...(s[pk]&&Object.keys(s[pk]).length?s[pk]:(s.palette||{}))};return `<fieldset class="report-colors" style="flex-wrap:wrap"><legend>Colori</legend>${keys.map(([k,l])=>`<label style="flex:1 1 30%">${l}<input type="color" value="${pal[k]}" onchange="setShareStyle({${pk}:{${k}:this.value}})"></label>`).join('')}</fieldset><button class="s" onclick="resetShareColors('${pk}')">Usa i colori della squadra</button>`};
   return `<div class="card"><b>Immagine del risultato</b><p class="mu">Stile e colori usati in automatico per “Condividi risultato” di tutte le partite. Nella singola immagine puoi comunque fare ritocchi, che valgono solo per quella.</p><label>Stile</label>${seg('resultLayout',s.resultLayout)}${colors('resultPalette',FORMATION_COLORS.slice(0,3))}</div>
   <div class="card"><b>Immagine della formazione</b><p class="mu">Stile e colori usati in automatico per “Condividi formazione”, maglie comprese.</p><label>Stile</label>${seg('formationLayout',s.formationLayout)}${colors('formationPalette',FORMATION_COLORS)}</div>`;
