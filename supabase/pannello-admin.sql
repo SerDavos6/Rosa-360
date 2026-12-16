@@ -1,4 +1,4 @@
--- Rosa 360 · Pannello amministratore (solo per te) · v2: profili, andamento, attività
+-- Rosa 360 · Pannello amministratore (solo per te) · v3: profili, andamento, attività, loghi avversari
 -- 1) Sostituisci LA-TUA-EMAIL qui sotto con l'email con cui entri in Rosa 360.
 -- 2) Esegui tutto nel SQL Editor di Supabase. Si può rieseguire senza problemi.
 -- Chi non è nella tabella app_admins riceve solo un errore: non vede nulla.
@@ -85,6 +85,18 @@ begin
                  'gf', x.gf, 'ga', x.ga, 'tourn', x.tourn, 'inh', x.inh)
            from mat x join tm t on t.id = x.tid where x.played and x.day is not null order by x.day desc limit 25)
       ) s), '[]'::jsonb),
+    'opps', coalesce((select jsonb_agg(o order by (o->>'logo') is not null, o->>'last' desc nulls last) from (
+        select jsonb_build_object('tid', x.tid, 'team', t.name, 'teamLogo', t.logo,
+                 'opp', (array_agg(trim(x.opp) order by x.date desc nulls last))[1],
+                 'n', count(*), 'last', max(x.date),
+                 'logo', max(nullif(x.ologo,'')), 'linked', bool_or(x.otid <> '')) o
+        from (select d.data->>'tid' as tid, d.data->>'opp' as opp, d.data->>'date' as date,
+                     d.data->>'oppLogo' as ologo, coalesce(d.data->>'oppTid','') as otid
+              from docs d where d.collection = 'matches'
+                and coalesce((d.data->'inh') = 'true'::jsonb, false) = false
+                and coalesce(trim(d.data->>'opp'),'') <> '') x
+        join tm t on t.id = x.tid
+        group by x.tid, t.name, t.logo, lower(trim(x.opp))) q), '[]'::jsonb),
     'teams', coalesce((select jsonb_agg(jsonb_build_object(
         'id', t.id, 'name', t.name, 'logo', t.logo, 'code', t.code, 'created', t.created,
         'owner', (select coalesce(nullif(p.nick,''), p.name) from pf p where p.id = t.owner),
@@ -126,6 +138,45 @@ begin
   return r;
 end $$;
 
+-- Le notifiche push non partono per i cambi fatti dal pannello (es. logo avversario).
+-- Aggiunge un controllo all'inizio di notify_push e notify_live, come per le partitelle. Si può rieseguire.
+do $$
+declare f text; d text; skip text :=
+  E'\n  -- pannello amministratore: niente notifiche\n'
+  || E'  if current_setting(''rosa.silent'', true) = ''on'' then return new; end if;\n';
+begin
+  foreach f in array array['notify_push','notify_live'] loop
+    if to_regproc('public.' || f) is null then continue; end if;
+    d := pg_get_functiondef(('public.' || f)::regproc);
+    if position('rosa.silent' in d) = 0 then
+      d := regexp_replace(d, '(AS \$function\$.*?\mbegin\M)', '\1' || replace(skip, '\', '\\'));
+      execute d;
+    end if;
+  end loop;
+end $$;
+
+-- Logo di un avversario inserito a mano: va in tutte le partite di quella squadra contro quell'avversario,
+-- e nelle partite di altre squadre con lo stesso avversario che non hanno ancora un logo.
+create or replace function public.admin_set_opp_logo(p_tid text, p_opp text, p_logo text)
+returns integer language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not exists (select 1 from public.app_admins where uid = auth.uid()) then
+    raise exception 'Non autorizzato';
+  end if;
+  if coalesce(p_logo,'') !~ '^https://' then raise exception 'Logo non valido'; end if;
+  perform set_config('rosa.silent', 'on', true);
+  update docs set data = data || jsonb_build_object('oppLogo', p_logo)
+   where collection = 'matches'
+     and lower(trim(data->>'opp')) = lower(trim(p_opp))
+     and coalesce((data->'inh') = 'true'::jsonb, false) = false
+     and (data->>'tid' = p_tid or coalesce(data->>'oppLogo','') = '');
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+revoke all on function public.admin_set_opp_logo(text,text,text) from public, anon;
+grant execute on function public.admin_set_opp_logo(text,text,text) to authenticated;
 revoke all on function public.admin_check() from public, anon;
 revoke all on function public.admin_overview() from public, anon;
 grant execute on function public.admin_check() to authenticated;
