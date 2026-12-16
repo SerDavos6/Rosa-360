@@ -25,9 +25,9 @@
 .adm-sc{font:700 16px/1 var(--num);white-space:nowrap}
 .adm-ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--tx) 8%,transparent);flex:0 0 auto}
 .adm .seg button{flex:1}
-@media(max-width:380px){.adm .seg button{padding-left:6px;padding-right:6px;font-size:13px}}`;document.head.append(st)})();
+#admc>.seg button{padding-left:4px;padding-right:4px;font-size:13px;min-width:0}`;document.head.append(st)})();
 
-let ADM={tab:'home',q:'',data:null,err:'',team:null,user:null};
+let ADM={tab:'home',q:'',data:null,err:'',team:null,user:null,oall:false,busy:''};
 
 // Chiede una volta al database se l'account è amministratore; il risultato resta in memoria per l'account.
 async function adminCheck(){if(!S.uid||S._admChk===S.uid)return;S._admChk=S.uid;
@@ -96,6 +96,15 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
       <div class="mu">${esc(t.owner||'')}${t.ownerEmail?' · '+esc(t.ownerEmail):''}</div>
       <div class="mu">${t.created?'Creata '+admDay(t.created)+' · ':''}${t.last?'ultima partita '+admDay(t.last):'nessuna partita giocata'}</div></div>
       <div class="n"><b>${t.players}</b> gioc.<br>${t.played}/${t.matches} part.</div>${ic('chev')}</div>`).join('')||'<p class="mu">Nessuna squadra.</p>'}
+  else if(D&&ADM.tab==='opp'){search=true;const O=D.opps;
+    if(!O)list='<p class="mu">Per gestire i loghi degli avversari riesegui su Supabase il file pannello-admin.sql aggiornato.</p>';
+    else{const senza=O.filter(o=>!o.logo).length,L=O.filter(o=>(ADM.oall||!o.logo)&&has(o.opp,o.team));
+    list=`<p class="mu" style="margin:0 0 6px">Avversari scritti a mano dalle squadre nelle loro partite. Il logo che metti qui compare anche a loro.</p>
+      <div class="seg" style="margin-bottom:4px"><button class="${ADM.oall?'':'on'}" onclick="ADM.oall=false;adminDraw()">Senza logo (${senza})</button><button class="${ADM.oall?'on':''}" onclick="ADM.oall=true;adminDraw()">Tutti (${O.length})</button></div>
+      <input type="file" accept="image/*" id="admf" style="display:none" onchange="admOppFile(this)">`+
+      (L.map((o,i)=>{const k=O.indexOf(o),bz=ADM.busy===String(k);return`<div class="adm-r">${crest(o.logo,typeof teamIni==='function'?teamIni(o.opp||''):ic('ball'),'sm')}<div class="mid"><b>${esc(o.opp)}</b>
+        <div class="mu">inserito da ${esc(o.team||'')}${o.linked?' · squadra registrata':''}</div><div class="mu">${o.n} partit${o.n==1?'a':'e'} · ultima ${admDay(o.last)}</div></div>
+        <button class="s${o.logo?'':' p'}" ${bz?'disabled':''} onclick="admOppPick(${k})">${bz?'Carico…':o.logo?'Cambia':'Metti logo'}</button></div>`}).join('')||`<p class="mu">${ADM.oall?'Nessun avversario.':'Tutti gli avversari hanno un logo.'}</p>`)}}
   else if(D&&ADM.tab==='users'&&ADM.user){const u=US.find(x=>x.email===ADM.user);
     list=`<div class="adm-r" role="button" style="border:0" onclick="admGo('users')">${ic('back')}<b style="flex:1">Tutti gli iscritti</b></div>`+(!u?'<p class="mu">Iscritto non trovato.</p>':
       `<div class="adm-r"><div class="adm-ico">${ic('user')}</div><div class="mid"><b>${esc(u.nick||u.name||u.email||'')}</b>${u.name&&u.nick?`<div class="mu">${esc(u.name)}</div>`:''}<div class="mu">${esc(u.email||'')}</div></div></div>
@@ -113,8 +122,20 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
   c.innerHTML=`<div class="adm-h"><h2>Amministratore</h2><button class="ib" onclick="ADM.data=null;adminOpen()" aria-label="Aggiorna">↻</button><button class="ib" onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
     ${ADM.err?`<p class="err">${esc(ADM.err)}</p>`:''}
     ${!D&&!ADM.err?'<p class="mu">Carico i dati…</p>':''}
-    ${D?`<div class="seg">${tb('home','Riepilogo')}${tb('teams','Squadre')}${tb('users','Iscritti')}${tb('act','Attività')}</div>
+    ${D?`<div class="seg">${tb('home','Riepilogo')}${tb('teams','Squadre')}${tb('users','Iscritti')}${tb('opp','Avversari')}${tb('act','Attività')}</div>
     ${search?`<input id="admq" placeholder="Cerca nome, email o squadra" value="${esc(ADM.q)}" oninput="ADM.q=this.value;adminList()" style="margin-top:8px">`:''}
     <div class="adm-l" id="adml">${list}</div>`:''}`}
 // La ricerca ridisegna solo la lista, così la tastiera non si chiude
 function adminList(){const s=document.getElementById('admq'),pos=s&&s.selectionStart;adminDraw();const n=document.getElementById('admq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}
+
+// Logo avversario: si sceglie l'immagine, si carica nello spazio file e il database la mette nelle partite di quella squadra
+let admOppK=-1;
+function admOppPick(k){admOppK=k;const f=document.getElementById('admf');if(f){f.value='';f.click()}}
+function admOppFile(inp){const f=inp.files&&inp.files[0],o=ADM.data&&ADM.data.opps&&ADM.data.opps[admOppK];if(!f||!o)return;
+  ADM.busy=String(admOppK);adminDraw();
+  readLogo(f,async d=>{try{const u=await sbUpload(d,'avversari');if(!/^https:\/\//.test(u||''))throw new Error('caricamento immagine non riuscito');
+      const r=await sb.rpc('admin_set_opp_logo',{p_tid:o.tid,p_opp:o.opp,p_logo:u});if(r.error)throw r.error;
+      ADM.data.opps.forEach(x=>{if(String(x.opp).trim().toLowerCase()===String(o.opp).trim().toLowerCase()&&(x===o||!x.logo))x.logo=u});
+      toast('Logo messo: '+r.data+' partit'+(r.data==1?'a':'e')+' aggiornat'+(r.data==1?'a':'e')+'.')}
+    catch(e){toast('Logo non salvato: '+((e&&e.message)||e))}
+    ADM.busy='';adminDraw()})}
