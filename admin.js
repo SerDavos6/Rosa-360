@@ -25,6 +25,7 @@
 .adm-sc{font:700 16px/1 var(--num);white-space:nowrap}
 .adm-ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--tx) 8%,transparent);flex:0 0 auto}
 .adm .seg button{flex:1}
+#admv{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 12px);z-index:65;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:6px 6px 6px 14px;border-radius:999px;background:#0b0f17;color:#fff;border:1px solid var(--ac);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;font-weight:700}#admv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#admv button{min-height:34px;padding:4px 12px;border-radius:999px}
 #admc>.seg button{padding-left:4px;padding-right:4px;font-size:13px;min-width:0}`;document.head.append(st)})();
 
 let ADM={tab:'home',q:'',data:null,err:'',team:null,user:null,oall:false,busy:''};
@@ -84,6 +85,7 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
     list=`<div class="adm-r" role="button" style="border:0" onclick="admGo('teams')">${ic('back')}<b style="flex:1">Tutte le squadre</b></div>
       <div class="adm-r">${admCrest(TM.logo,TM.name)}<div class="mid"><b>${esc(TM.name||'Senza nome')}</b><div class="mu">${esc(TM.owner||'')}${TM.ownerEmail?' · '+esc(TM.ownerEmail):''}</div><div class="mu">${TM.created?'Creata '+admDay(TM.created):''}${TM.code?(TM.created?' · ':'')+'codice '+esc(TM.code):''}</div></div></div>
       <div class="adm-t" style="margin-top:8px">${tl(TM.players,'Giocatori',TM.linked!=null?TM.linked+' con account':'')}${tl(TM.played,'Giocate',TM.w!=null?`${TM.w}V ${TM.d}N ${TM.l}P`:'')}${tl(TM.requests??'–','Richieste','in attesa')}</div>
+      <button class="p" style="width:100%;margin:6px 0" onclick="adminViewAs('${esc(TM.id)}')">Vedi l’app come la vede questa squadra</button>
       ${TM.tourns&&TM.tourns.length?`<div>${TM.tourns.map(x=>`<span class="adm-pill">${esc(x)}</span>`).join('')}</div>`:''}
       <div class="adm-sec">Profili (${P?P.length:0})</div>
       ${!P?'<p class="mu">Per vedere i profili riesegui su Supabase il file pannello-admin.sql aggiornato.</p>'
@@ -102,8 +104,8 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
     list=`<p class="mu" style="margin:0 0 6px">Avversari scritti a mano dalle squadre nelle loro partite. Il logo che metti qui compare anche a loro.</p>
       <div class="seg" style="margin-bottom:4px"><button class="${ADM.oall?'':'on'}" onclick="ADM.oall=false;adminDraw()">Senza logo (${senza})</button><button class="${ADM.oall?'on':''}" onclick="ADM.oall=true;adminDraw()">Tutti (${O.length})</button></div>
       <input type="file" accept="image/*" id="admf" style="display:none" onchange="admOppFile(this)">`+
-      (L.map((o,i)=>{const k=O.indexOf(o),bz=ADM.busy===String(k);return`<div class="adm-r">${crest(o.logo,typeof teamIni==='function'?teamIni(o.opp||''):ic('ball'),'sm')}<div class="mid"><b>${esc(o.opp)}</b>
-        <div class="mu">inserito da ${esc(o.team||'')}${o.linked?' · squadra registrata':''}</div><div class="mu">${o.n} partit${o.n==1?'a':'e'} · ultima ${admDay(o.last)}</div></div>
+      (L.map((o,i)=>{const k=O.indexOf(o),bz=ADM.busy===String(k);return`<div class="adm-r">${crest(o.logo,typeof teamIni==='function'?teamIni(o.opp||''):ic('ball'),'sm')}<div class="mid" role="button" style="cursor:pointer" onclick="admGo('teams',{team:'${esc(o.tid)}'})"><b>${esc(o.opp)}</b>
+        <div class="mu">inserito da ${esc(o.team||'')}${o.linked?' · squadra registrata':''}</div><div class="mu">${admOppInfo(o)}</div></div>
         <button class="s${o.logo?'':' p'}" ${bz?'disabled':''} onclick="admOppPick(${k})">${bz?'Carico…':o.logo?'Cambia':'Metti logo'}</button></div>`}).join('')||`<p class="mu">${ADM.oall?'Nessun avversario.':'Tutti gli avversari hanno un logo.'}</p>`)}}
   else if(D&&ADM.tab==='users'&&ADM.user){const u=US.find(x=>x.email===ADM.user);
     list=`<div class="adm-r" role="button" style="border:0" onclick="admGo('users')">${ic('back')}<b style="flex:1">Tutti gli iscritti</b></div>`+(!u?'<p class="mu">Iscritto non trovato.</p>':
@@ -139,3 +141,35 @@ function admOppFile(inp){const f=inp.files&&inp.files[0],o=ADM.data&&ADM.data.op
       toast('Logo messo: '+r.data+' partit'+(r.data==1?'a':'e')+' aggiornat'+(r.data==1?'a':'e')+'.')}
     catch(e){toast('Logo non salvato: '+((e&&e.message)||e))}
     ADM.busy='';adminDraw()})}
+
+// Quante partite contro quell'avversario sono state chiuse: una partita creata ma mai chiusa non conta come giocata
+function admOppInfo(o){const T=(ADM.data.teams||[]).find(t=>t.id===o.tid),k=String(o.opp||'').trim().toLowerCase(),
+  R=((T&&T.recent)||[]).filter(m=>String(m.opp||'').trim().toLowerCase()===k),g=R.filter(m=>m.played).length,today=new Date().toISOString().slice(0,10);
+  const n=o.n+' partit'+(o.n==1?'a':'e');
+  if(!R.length)return n+' · '+admDay(o.last);
+  if(!g)return n+' · '+(o.last&&o.last<today?'del '+admDay(o.last)+', mai chiusa':'in programma '+admDay(o.last));
+  return n+(g<R.length?' ('+g+' giocat'+(g==1?'a':'e')+')':'')+' · ultima '+admDay(o.last)}
+
+// "Vedi come la squadra": carica i dati della squadra e mostra l'app come la vede il suo dirigente.
+// Sola lettura: nessun salvataggio parte (database finto e chiamate bloccate) e i dati non finiscono nella copia locale.
+async function adminViewAs(tid){let d;
+  try{const r=await sb.rpc('admin_team_docs',{p_tid:tid});if(r.error)throw r.error;d=r.data}
+  catch(e){toast(/admin_team_docs|function/i.test((e&&e.message)||'')?'Riesegui su Supabase il file pannello-admin.sql aggiornato.':'Non riesco a caricare la squadra: '+((e&&e.message)||e));return}
+  if(!d||!d.team){toast('Squadra non trovata.');return}
+  if(S.fan||S.stash)return;closeSheet();
+  S.stash={teams:S.teams,members:S.members,matches:S.matches,reqs:S.reqs,tid:S.tid,tab:S.tab,mid:S.mid,pd:S.pd,flt:S.flt,mf:S.mf,db:S.db,cs:S.cs,rq:S.rq,rf:S.rf,season:S.season,edit:S.edit};
+  const M=(d.members||[]).map(m=>({...m})),t=d.team,
+    me=M.find(m=>m.uid&&m.uid===t.owner)||M.find(m=>m.role==='dirigente'&&m.uid)||M.find(m=>m.captain)||M.find(m=>m.role==='dirigente')||M[0];
+  M.forEach(m=>{if(m.uid===S.uid&&m!==me)m.uid='altro'});
+  if(me)me.uid=S.uid;
+  S.adm={tid,name:t.name,rpc:sb.rpc};
+  const no=()=>Promise.resolve();
+  S.db={doc:()=>({set:no,update:no,delete:no,onSnapshot:()=>()=>{}}),collection:()=>({onSnapshot:()=>()=>{}})};
+  sb.rpc=async(n,a)=>/^admin_|^server_time$/.test(n)?S.adm.rpc.call(sb,n,a):{data:null,error:{message:'Sola lettura'}};
+  S.teams=[t];S.members=M;S.matches=d.matches||[];S.reqs=d.reqs||[];
+  if(typeof pevFix==='function')pevFix(S.matches);
+  S.tid=tid;S.tab='home';S.mid=null;S.pd=null;S.flt='';S.mf='';S.edit=false;
+  const b=document.createElement('div');b.id='admv';b.innerHTML=`<span>Vista di ${esc(t.name||'squadra')}${me?' · come '+esc(me.nick||me.name||'dirigente'):''} · sola lettura</span><button class="p" onclick="adminViewExit()">Esci</button>`;
+  document.getElementById('admv')?.remove();document.body.append(b);render()}
+function adminViewExit(){const k=S.stash;if(!S.adm||!k)return;sb.rpc=S.adm.rpc;S.adm=null;
+  Object.assign(S,k);S.stash=null;document.getElementById('admv')?.remove();render();adminOpen()}
