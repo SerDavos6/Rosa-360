@@ -310,6 +310,8 @@ let vzN=0;
 function vzLogo(x,cx,base,op){const src=safeSrc(x.oppLogo),c=cx.toFixed(1),cy=base+13,id='vzc'+(++vzN),ini=esc(String(x.opp||'?').replace(/[^A-Za-z0-9À-ÿ ]/g,'').split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'?');
   // stesso aspetto dei loghi nelle partite della Home: cerchio con fondo grigio chiaro, logo ritagliato o iniziali
   const bg=`<circle cx="${c}" cy="${cy}" r="9" style="fill:color-mix(in srgb,var(--tx) 7%,var(--sf))"/>`;
+  if(typeof isInh==='function'&&isInh(x)){const P='M22 6l-14 7-6 15 10 4 3-6v34h34V26l3 6 10-4-6-15-14-7c-1 5-5 8-10 8s-9-3-10-8z',sh=(dx,dy,f,st)=>`<svg x="${(cx+dx).toFixed(1)}" y="${cy+dy}" width="9.5" height="9.5" viewBox="0 0 64 64"><path d="${P}" fill="${f}" stroke="${st}" stroke-width="4" stroke-linejoin="round"/></svg>`;
+    return `<g opacity="${op}"><title>Chiari vs Scuri</title>${bg}${sh(-7.5,-7,'#f8fafc','#94a3b8')}${sh(-2,-2.5,'#1e293b','#64748b')}</g>`}
   return `<g opacity="${op}"><title>${esc(x.opp||'')}</title>${bg}${src?`<clipPath id="${id}"><circle cx="${c}" cy="${cy}" r="9"/></clipPath><image href="${src}" x="${(cx-9).toFixed(1)}" y="${cy-9}" width="18" height="18" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`:`<text x="${c}" y="${cy+2.6}" text-anchor="middle" font-size="7" font-weight="700" style="fill:var(--mu)">${ini}</text>`}</g>`}
 function playerViz(m){if(!m||m.role!=='giocatore')return '';
   const l=S.matches.filter(x=>x.tid===m.tid&&x.played&&inSeason(x)).sort((a,b)=>a.date<b.date?-1:1);if(!l.length)return '';
