@@ -81,7 +81,7 @@ const st=document.createElement('style');st.id='rendering';st.textContent=`
 .bar .crest.mlg .ic{width:52%;height:52%}
 .hm-lg{display:inline-grid;place-items:center}
 .h2h{padding:0;overflow:hidden}.h2h-hd{display:flex;align-items:center;gap:12px;padding:14px 14px 10px}.h2h-hd>div{min-width:0}.h2h-hd b{display:block}.h2h-hd .mu{font-size:13px}
-.h2h-hd .hm-lg.big,.h2n .hm-lg.big{width:44px!important;height:44px!important;font-size:14px!important}
+.h2h-hd .hm-lg.h2lg,.h2n .hm-lg.h2lg{width:44px!important;height:44px!important;font-size:14px!important}
 .h2n .hm-lg{flex:none}
 .mscore .tm .crest.mlg{width:56px;height:56px;border-radius:50%;border:0;padding:0;background:color-mix(in srgb,var(--tx) 7%,var(--sf));object-fit:cover;display:grid;place-items:center;font:700 18px var(--ui);color:var(--mu)}
 .mscore .tm .crest.mlg .ic{width:50%;height:50%}
