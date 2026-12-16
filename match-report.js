@@ -28,6 +28,10 @@ function sideRead(){const o={};document.querySelectorAll('.sdr[data-s]').forEach
 const isInh=x=>!!(x&&x.inh&&!x.tourn);
 // partitelle: le due squadre sono i Chiari e gli Scuri, con una casacca chiara e una scura al posto del logo
 const SDN={a:'Chiari',b:'Scuri'};
+// partitelle: lato del giocatore che guarda ('a'/'b' o '') e risultato visto dalla sua squadra ('v'/'p'/'n')
+const mySd=x=>{const m=typeof myMember==='function'&&myMember();return m&&(x.present||[]).includes(m.id)?((x.side||{})[m.id]||''):''};
+const inhRes=x=>{const s=mySd(x),a=+x.gf||0,b=+x.ga||0;if((s!=='a'&&s!=='b')||a===b)return 'n';return (s==='a')===(a>b)?'v':'p'};
+const inhTag=x=>{const s=mySd(x);return s?(s==='b'?'eri negli ':'eri nei ')+SDN[s]:''};
 const shirt=(s,cls)=>`<span class="${cls||''} shirt sh-${s}" aria-label="${SDN[s]}"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 6l-14 7-6 15 10 4 3-6v34h34V26l3 6 10-4-6-15-14-7c-1 5-5 8-10 8s-9-3-10-8z" stroke-width="3" stroke-linejoin="round"/></svg></span>`;
 // ---------- Cronaca semplice delle partitelle (niente timer né diretta) ----------
 // Ogni gol: squadra (a/b), marcatore e assist facoltativo. Si salva subito in x.pev e aggiorna gol, assist e risultato.

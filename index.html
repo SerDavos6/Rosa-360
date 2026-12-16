@@ -99,6 +99,8 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .ic{width:1em;height:1em;vertical-align:-.14em;flex:0 0 auto}.ic.y{color:#f5c518}.ic.r{color:#ff5a5a}
 .crest{width:56px;height:56px;border-radius:14px;object-fit:contain;background:#ffffffee;border:1px solid rgba(15,23,42,.08);padding:4px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:26px;color:#334155}
 .crest.sm{width:40px;height:40px;border-radius:11px;font-size:19px}
+.rs .msd{display:block;margin-top:4px;font-size:11px;color:var(--mu);white-space:nowrap}
+.crest.mpv{position:relative;padding:0!important;overflow:hidden}.crest.mpv .shirt{position:absolute;width:62%;height:62%}.crest.mpv .shirt svg{width:100%;height:100%}.crest.mpv .sh-a{left:4%;top:6%}.crest.mpv .sh-b{right:4%;bottom:6%}
 .crest.xl{width:96px;height:96px;border-radius:50%;font-size:44px;margin:0 auto 10px}
 .crest .ic{width:56%;height:56%;vertical-align:0}
 .scroll{overflow-x:auto}
@@ -336,7 +338,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=41"></script><script src="match-report.js?v=47"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=41"></script><script src="match-report.js?v=49"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -970,8 +972,9 @@ function calView(t,mgr,home){
   ${kindSeg("m",0)}<div id="mkw"><label for="mt">Nome del torneo o campionato</label><input id="mt" list="tl" maxlength="80" placeholder="es. Campionato CSI"><datalist id="tl">${tourNames(tor.filter(n=>n!=="Amichevoli")).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
   ${phaseFields("m")}</div>
   <div class="oppf"><label>Logo avversario (facoltativo)</label><input type="file" accept="image/*" onchange="oppLogo(this)"><div class="mu" id="lg"></div></div><div class="row" style="margin-top:12px"><button class="p" onclick="addMatch()">Aggiungi</button><button onclick="S.nm=false;logoTmp=null;render()">Annulla</button></div></div>`:"";
-  const row=x=>`<div class="mrow ${x.played?(isInh(x)?"d":x.gf>x.ga?"w":x.gf<x.ga?"l":"d"):"u"}" onclick="S.mid='${x.id}';render()">${(d=>`<div class="db"><b>${d.d}</b>${d.m}</div>`)(dt(x.date))}${crest(x.oppLogo,ic("shield"),"sm")}<div class="mid"><b class="hd">${isInh(x)?"Partitella":"vs "+esc(x.opp)}</b><div class="mu">${esc([kindLbl(x),matchPhase(x)].filter(Boolean).join(" · "))}${x.played?" · "+(x.present||[]).length+" in campo":""}</div><div class="mu">${esc([matchPlace(x),matchDetail(x).time].filter(Boolean).join(" · "))}</div>${(m=>m?`<div class="gold">${ic("trophy")} MVP ${esc(m.m.nick)}</div>`:"")(x.played?mvp(x):null)}</div>
-  <div class="rs">${x.played?`<b class="hd sp ${x.gf>x.ga?"v":x.gf<x.ga?"p":"n"}">${esc(x.gf)}–${esc(x.ga)}</b>`:'<span class="tag">Da giocare</span>'}</div></div>`;
+  const rk=x=>isInh(x)?inhRes(x):x.gf>x.ga?"v":x.gf<x.ga?"p":"n";
+  const row=x=>`<div class="mrow ${x.played?{v:"w",p:"l",n:"d"}[rk(x)]:"u"}" onclick="S.mid='${x.id}';render()">${(d=>`<div class="db"><b>${d.d}</b>${d.m}</div>`)(dt(x.date))}${isInh(x)?`<div class="crest sm mpv">${shirt("a")}${shirt("b")}</div>`:crest(x.oppLogo,ic("shield"),"sm")}<div class="mid"><b class="hd">${isInh(x)?SDN.a+" vs "+SDN.b:"vs "+esc(x.opp)}</b><div class="mu">${esc([kindLbl(x),isInh(x)?inhTag(x):"",matchPhase(x)].filter(Boolean).join(" · "))}</div><div class="mu">${esc([matchPlace(x),matchDetail(x).time].filter(Boolean).join(" · "))}</div>${(m=>m?`<div class="gold">${ic("trophy")} MVP ${esc(m.m.nick)}</div>`:"")(x.played?mvp(x):null)}</div>
+  <div class="rs">${x.played?`<b class="hd sp ${rk(x)}">${esc(x.gf)}–${esc(x.ga)}</b>`:'<span class="tag">Da giocare</span>'}</div></div>`;
   const fm=pl.filter(x=>!isInh(x)).slice(0,5).reverse().map(x=>{const k=x.gf>x.ga?"v":x.gf<x.ga?"p":"n";return `<i class="rb ${k}">${k.toUpperCase()}</i>`}).join("");
   return `${form}${home?nextMatch(all)+(typeof torneoHome==="function"?torneoHome():""):""}
   <div class="tool"><h2>${home?"Ultime partite":"Partite"}</h2>${fm?`<span class="fmq" aria-label="Forma: ultime ${Math.min(5,pl.length)} partite">${fm}</span>`:""}${S.fan&&typeof torneoBtn==="function"?torneoBtn(t,mgr):""}${mgr&&!S.nm?`<button class="p s plus" onclick="openNm()">${ic("plus")} Nuova partita</button>`:""}</div>
@@ -1272,4 +1275,4 @@ boot();
 </script><!-- Vercel: visite (Web Analytics) e velocità reale (Speed Insights). Non raccolgono dati personali. -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script><script defer src="/_vercel/speed-insights/script.js"></script>
-<script src="rendering.js?v=16"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=17"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=3"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
+<script src="rendering.js?v=18"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=17"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=3"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
