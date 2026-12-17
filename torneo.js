@@ -143,7 +143,7 @@
   }
   // Tr() = il torneo intero; T() = la fase scelta (o quella in corso)
   const Tr = () => {
-    const x = X(); if (x) return isTour(x.o) ? (x.o.sh ? shObj(x.o, x.o.id || 'ext', x.tid) : x.o) : null;   // dalla ricerca: anche un torneo condiviso
+    const x = X(); if (x) return isTour(x.o) ? (x.o.sh ? shObj(x.o, x.o.id || 'ext', null) : x.o) : null;   // dalla ricerca: anche un torneo condiviso
     const id = st().id; return tourList().find(o => o.id === id) || null;
   };
   const T = () => { const r = Tr(); return r ? phView(r, st().ph) : null; };
