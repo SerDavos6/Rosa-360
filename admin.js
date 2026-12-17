@@ -25,7 +25,7 @@
 .adm-sc{font:700 16px/1 var(--num);white-space:nowrap}
 .adm-ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--tx) 8%,transparent);flex:0 0 auto}
 .adm .seg button{flex:1}
-#admv{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 12px);z-index:65;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:6px 6px 6px 14px;border-radius:999px;background:#0b0f17;color:#fff;border:1px solid var(--ac);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;font-weight:700}#admv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#admv button{min-height:34px;padding:4px 12px;border-radius:999px}
+#admv{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 12px);z-index:65;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:6px 6px 6px 14px;border-radius:999px;background:#0b0f17;color:#fff;border:1px solid var(--ac);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;font-weight:700}#admv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#admv.ed{border-color:#f59e0b}#admv button{min-height:34px;padding:4px 12px;border-radius:999px}
 #admc>.seg button{padding-left:4px;padding-right:4px;font-size:13px;min-width:0}`;document.head.append(st)})();
 
 let ADM={tab:'home',q:'',data:null,err:'',team:null,user:null,oall:false,busy:''};
@@ -85,7 +85,7 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
     list=`<div class="adm-r" role="button" style="border:0" onclick="admGo('teams')">${ic('back')}<b style="flex:1">Tutte le squadre</b></div>
       <div class="adm-r">${admCrest(TM.logo,TM.name)}<div class="mid"><b>${esc(TM.name||'Senza nome')}</b><div class="mu">${esc(TM.owner||'')}${TM.ownerEmail?' · '+esc(TM.ownerEmail):''}</div><div class="mu">${TM.created?'Creata '+admDay(TM.created):''}${TM.code?(TM.created?' · ':'')+'codice '+esc(TM.code):''}</div></div></div>
       <div class="adm-t" style="margin-top:8px">${tl(TM.players,'Giocatori',TM.linked!=null?TM.linked+' con account':'')}${tl(TM.played,'Giocate',TM.w!=null?`${TM.w}V ${TM.d}N ${TM.l}P`:'')}${tl(TM.requests??'–','Richieste','in attesa')}</div>
-      <button class="p" style="width:100%;margin:6px 0" onclick="adminViewAs('${esc(TM.id)}')">Vedi l’app come la vede questa squadra</button>
+      <div class="row" style="margin:6px 0;gap:6px"><button style="flex:1" onclick="adminViewAs('${esc(TM.id)}')">Vedi come la squadra</button><button class="p" style="flex:1" onclick="adminViewAs('${esc(TM.id)}',true)">Modifica la squadra</button></div>
       ${TM.tourns&&TM.tourns.length?`<div>${TM.tourns.map(x=>`<span class="adm-pill">${esc(x)}</span>`).join('')}</div>`:''}
       <div class="adm-sec">Profili (${P?P.length:0})</div>
       ${!P?'<p class="mu">Per vedere i profili riesegui su Supabase il file pannello-admin.sql aggiornato.</p>'
@@ -152,7 +152,7 @@ function admOppInfo(o){const T=(ADM.data.teams||[]).find(t=>t.id===o.tid),k=Stri
 
 // "Vedi come la squadra": carica i dati della squadra e mostra l'app come la vede il suo dirigente.
 // Sola lettura: nessun salvataggio parte (database finto e chiamate bloccate) e i dati non finiscono nella copia locale.
-async function adminViewAs(tid){let d;
+async function adminViewAs(tid,edit){let d;
   try{const r=await sb.rpc('admin_team_docs',{p_tid:tid});if(r.error)throw r.error;d=r.data}
   catch(e){toast(/admin_team_docs|function/i.test((e&&e.message)||'')?'Riesegui su Supabase il file pannello-admin.sql aggiornato.':'Non riesco a caricare la squadra: '+((e&&e.message)||e));return}
   if(!d||!d.team){toast('Squadra non trovata.');return}
@@ -160,16 +160,27 @@ async function adminViewAs(tid){let d;
   S.stash={teams:S.teams,members:S.members,matches:S.matches,reqs:S.reqs,tid:S.tid,tab:S.tab,mid:S.mid,pd:S.pd,flt:S.flt,mf:S.mf,db:S.db,cs:S.cs,rq:S.rq,rf:S.rf,season:S.season,edit:S.edit};
   const M=(d.members||[]).map(m=>({...m})),t=d.team,
     me=M.find(m=>m.uid&&m.uid===t.owner)||M.find(m=>m.role==='dirigente'&&m.uid)||M.find(m=>m.captain)||M.find(m=>m.role==='dirigente')||M[0];
-  M.forEach(m=>{if(m.uid===S.uid&&m!==me)m.uid='altro'});
-  if(me)me.uid=S.uid;
-  S.adm={tid,name:t.name,rpc:sb.rpc};
+  const orig={};M.forEach(m=>{if(m.uid===S.uid&&m!==me){orig[m.id]=m.uid;m.uid='altro'}});
+  if(me){orig[me.id]=me.uid??null;me.uid=S.uid}
+  S.adm={tid,name:t.name,rpc:sb.rpc,edit:!!edit,orig};
   const no=()=>Promise.resolve();
-  S.db={doc:()=>({set:no,update:no,delete:no,onSnapshot:()=>()=>{}}),collection:()=>({onSnapshot:()=>()=>{}})};
-  sb.rpc=async(n,a)=>/^admin_|^server_time$/.test(n)?S.adm.rpc.call(sb,n,a):{data:null,error:{message:'Sola lettura'}};
+  S.db=edit?(typeof fluidDb==='function'?fluidDb(admDb(tid)):admDb(tid)):{doc:()=>({set:no,update:no,delete:no,onSnapshot:()=>()=>{}}),collection:()=>({onSnapshot:()=>()=>{}})};
+  sb.rpc=async(n,a)=>/^admin_|^server_time$/.test(n)?S.adm.rpc.call(sb,n,a):{data:null,error:{message:edit?'Dal pannello si modifica solo con la matita':'Sola lettura'}};
   S.teams=[t];S.members=M;S.matches=d.matches||[];S.reqs=d.reqs||[];
   if(typeof pevFix==='function')pevFix(S.matches);
-  S.tid=tid;S.tab='home';S.mid=null;S.pd=null;S.flt='';S.mf='';S.edit=false;
-  const b=document.createElement('div');b.id='admv';b.innerHTML=`<span>Vista di ${esc(t.name||'squadra')}${me?' · come '+esc(me.nick||me.name||'dirigente'):''} · sola lettura</span><button class="p" onclick="adminViewExit()">Esci</button>`;
+  S.tid=tid;S.tab='home';S.mid=null;S.pd=null;S.flt='';S.mf='';S.edit=!!edit;
+  const b=document.createElement('div');b.id='admv';if(edit)b.className='ed';b.innerHTML=`<span>${edit?'Modifichi':'Vista di'} ${esc(t.name||'squadra')}${edit?' · le modifiche vanno a loro':(me?' · come '+esc(me.nick||me.name||'dirigente'):'')+' · sola lettura'}</span><button class="p" onclick="adminViewExit()">Esci</button>`;
   document.getElementById('admv')?.remove();document.body.append(b);render()}
 function adminViewExit(){const k=S.stash;if(!S.adm||!k)return;sb.rpc=S.adm.rpc;S.adm=null;
   Object.assign(S,k);S.stash=null;document.getElementById('admv')?.remove();render();adminOpen()}
+
+// Database del pannello in modalità Modifica: ogni salvataggio passa da admin_doc_write, che scrive solo dati di quella squadra.
+// L'account collegato alla carta usata per guardare l'app resta quello vero della squadra.
+function admDb(tid){const MAP={teams:1,members:1,matches:1,requests:1},
+  fix=(c,id,d)=>{if(c!=='members'||!d||typeof d!=='object')return d;const o=S.adm&&S.adm.orig||{};
+    if('uid' in d&&(d.uid===S.uid||d.uid==='altro'))return{...d,uid:o[id]??null};return d},
+  w=async(c,id,op,data)=>{if(!MAP[c])return;const{id:_,...rest}=data||{};
+    const r=await S.adm.rpc.call(sb,'admin_doc_write',{p_tid:tid,p_c:c,p_id:id,p_op:op,p_data:op==='delete'?null:fix(c,id,rest)});
+    if(r.error){toast('Correzione non salvata: '+(r.error.message||''));throw r.error}};
+  return{doc:p=>{const[c,id]=String(p).split('/');return{set:d=>w(c,id,'set',d),update:d=>w(c,id,'merge',d),delete:()=>w(c,id,'delete'),onSnapshot:()=>()=>{}}},
+    collection:()=>({onSnapshot:()=>()=>{}})}}

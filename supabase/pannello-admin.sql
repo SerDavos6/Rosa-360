@@ -1,4 +1,4 @@
--- Rosa 360 · Pannello amministratore (solo per te) · v4: profili, andamento, attività, loghi avversari, vedi come la squadra
+-- Rosa 360 · Pannello amministratore (solo per te) · v5: profili, andamento, attività, loghi avversari, vedi e modifica come la squadra
 -- 1) Sostituisci LA-TUA-EMAIL qui sotto con l'email con cui entri in Rosa 360.
 -- 2) Esegui tutto nel SQL Editor di Supabase. Si può rieseguire senza problemi.
 -- Chi non è nella tabella app_admins riceve solo un errore: non vede nulla.
@@ -193,6 +193,55 @@ end $$;
 
 revoke all on function public.admin_team_docs(text) from public, anon;
 grant execute on function public.admin_team_docs(text) to authenticated;
+
+-- Il controllo sulle carte giocatore lascia passare le correzioni fatte dal pannello. Si può rieseguire.
+do $$
+declare d text; skip text :=
+  E'\n  -- pannello amministratore: correzioni consentite\n'
+  || E'  if current_setting(''rosa.admin'', true) = ''on'' then return new; end if;\n';
+begin
+  if to_regproc('public.docs_guard_member') is not null then
+    d := pg_get_functiondef('public.docs_guard_member'::regproc);
+    if position('rosa.admin' in d) = 0 then
+      d := regexp_replace(d, '(AS \$function\$.*?\mbegin\M)', '\1' || replace(skip, '\', '\\'));
+      execute d;
+    end if;
+  end if;
+end $$;
+
+-- Correzioni dal pannello sui dati di un'altra squadra (squadra, carte, partite, richieste).
+-- Scrive solo documenti di quella squadra, senza notifiche push.
+create or replace function public.admin_doc_write(p_tid text, p_c text, p_id text, p_op text, p_data jsonb default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare old jsonb;
+begin
+  if not exists (select 1 from public.app_admins where uid = auth.uid()) then
+    raise exception 'Non autorizzato';
+  end if;
+  if p_c not in ('teams','members','matches','requests') then raise exception 'Tipo di dato non consentito'; end if;
+  if p_op not in ('set','merge','delete') then raise exception 'Operazione non valida'; end if;
+  select data into old from docs where collection = p_c and id = p_id;
+  if p_c = 'teams' then
+    if p_id <> p_tid then raise exception 'Squadra diversa'; end if;
+  else
+    if old is not null and coalesce(old->>'tid','') <> p_tid then raise exception 'Documento di un''altra squadra'; end if;
+    if p_op = 'set' and coalesce(p_data->>'tid','') <> p_tid then raise exception 'Documento di un''altra squadra'; end if;
+    if p_op = 'merge' and p_data ? 'tid' and p_data->>'tid' <> p_tid then raise exception 'Documento di un''altra squadra'; end if;
+  end if;
+  perform set_config('rosa.silent', 'on', true);
+  perform set_config('rosa.admin', 'on', true);
+  if p_op = 'delete' then
+    delete from docs where collection = p_c and id = p_id;
+  elsif p_op = 'set' or old is null then
+    insert into docs (collection, id, data) values (p_c, p_id, coalesce(p_data, '{}'::jsonb))
+    on conflict (collection, id) do update set data = excluded.data;
+  else
+    update docs set data = data || coalesce(p_data, '{}'::jsonb) where collection = p_c and id = p_id;
+  end if;
+end $$;
+
+revoke all on function public.admin_doc_write(text,text,text,text,jsonb) from public, anon;
+grant execute on function public.admin_doc_write(text,text,text,text,jsonb) to authenticated;
 
 revoke all on function public.admin_check() from public, anon;
 revoke all on function public.admin_overview() from public, anon;
