@@ -210,6 +210,8 @@
     };
   }
   const tphOf = m => (m.tph != null && m.tph !== '' ? +m.tph : null);
+  // partita della fase a gironi: senza fase, con Giornata, oppure «Altra fase» con la fase del torneo scelta nella scheda
+  const grpM = m => !m.ph || m.ph === 'G' || (m.ph === 'A' && tphOf(m) != null);
   // Più fasi: in quale fase conta una partita dell'app senza fase scelta nella scheda.
   // Contano solo le fasi in cui le due squadre sono nello stesso girone; tra queste, la fase della data se ha ancora posto
   // per quella coppia (andata, o andata e ritorno, meno i risultati già inseriti a mano), altrimenti la prima che ha posto.
@@ -229,7 +231,7 @@
     src.list.forEach(q => {
       if (!src.all && q.tid !== S.tid) return;
       if (!src.x && norm(q.tourn) !== norm(o.name)) return;
-      if (q.ph && q.ph !== 'G') return;
+      if (!grpM(q)) return;
       const p = P[cands[0]](q); if (!p || pk(p) !== key0) return;
       const k = (q.date || '') + '|' + (q.time || ''); if (seen.has(k)) return; seen.add(k);
       same.push(q);
@@ -259,7 +261,7 @@
     src.list.forEach(m => {
       if (!src.all && m.tid !== S.tid) return;
       if (!x && norm(m.tourn) !== norm(o.name)) return;
-      if (m.ph && m.ph !== 'G') return;   // ottavi, quarti, finali…: non contano nella classifica del girone
+      if (!grpM(m)) return;   // ottavi, quarti, finali…: non contano nella classifica del girone
       const p = pair(m); if (!p) return;
       if (o.__n > 1) { const f = tphOf(m); if ((f != null ? f : autoPhase(o, src, m)) !== o.__ph) return; }   // fase scelta nella scheda, altrimenti automatica
       const h = p.h, a = p.a, gOf = () => p.g;
@@ -270,6 +272,25 @@
     return out;
   }
   const autoRes = o => appList(o).filter(r => r.played);
+  // partite della squadra con il nome del torneo che non entrano in nessuna classifica, con il motivo (solo per chi ha i poteri)
+  function lostCard(o) {
+    const root = o.__root; if (!root || o.sh || X()) return '';
+    const src = srcOf(o), n = o.__n || 1, V = [], P = [];
+    for (let i = 0; i < n; i++) { V[i] = phView(root, i); P[i] = pairer(V[i], src); }
+    const inAny = nm => V.some(v => GL(v).some(g => v.groups[g].some(y => nn(y) === nn(nm))));
+    const out = [];
+    (S.matches || []).forEach(m => {
+      if (m.tid !== S.tid || norm(m.tourn) !== norm(o.name) || !grpM(m)) return;
+      const f = tphOf(m);
+      if (f != null ? (f < n && P[f](m)) : P.some(fn => fn(m))) return;
+      const why = !root.mine ? 'non hai ancora scelto qual è la tua squadra nel torneo'
+        : !inAny(m.opp) ? '«' + m.opp + '» non è tra le squadre del torneo: scrivi l’avversario con lo stesso nome usato nei gironi'
+        : f != null ? (f >= n ? phLa(o, f) + ' non è ancora stata creata' : 'in ' + phName(f, o) + ' «' + m.opp + '» non è nel girone della tua squadra')
+        : '«' + m.opp + '» non è mai nel girone della tua squadra';
+      out.push('<div style="margin-top:8px"><b>' + E((m.date ? dmy(m.date) + ' · ' : '') + m.opp) + '</b><div class="mu" style="white-space:normal">' + E(why) + '</div></div>');
+    });
+    return out.length ? '<div class="card" style="white-space:normal"><b>Partite della squadra che non entrano nel torneo (' + out.length + ')</b><p class="mu" style="margin:4px 0 0">Hanno il nome «' + E(o.name) + '» ma non le metto in classifica. Correggile dalla scheda della partita.</p>' + out.join('') + '</div>' : '';
+  }
   function gres(o, g) {
     const names = o.groups[g], inG = n => names.some(x => norm(x) === norm(n));
     const key = r => [norm(r.h), norm(r.a)].sort().join('|');
@@ -321,7 +342,7 @@
       if (!m.played) return;
       if (!src.all && m.tid !== S.tid) return;
       if (norm(m.tourn) !== norm(o.name)) return;
-      if (m.ph === 'G') return;
+      if (grpM(m) && m.ph) return;
       if (o.__lo && (m.date || '') < o.__lo) return;   // più fasi a gironi: il tabellone viene dopo l'ultima
       const h = nameOf(m.tid), a = find(m.opp);
       if (!h || !a || nn(h) === nn(a)) return;
@@ -985,8 +1006,11 @@
   window.torneoHome = function () {
     if (X()) return '';
     let items = [];
-    try { items = tourList().map(homeItem).filter(Boolean); } catch (e) { return ''; }
-    return items.map(it => {
+    try { items = tourList().map(o => { try { return homeItem(o); } catch (e) { console.error(e); return null; } }).filter(Boolean); } catch (e) { return ''; }
+    return items.map(it => { try { return homeCard(it); } catch (e) { console.error(e); return ''; } }).join('');
+  };
+  function homeCard(it) {
+    {
       const o = it.o, id = E(o.id), me = norm(o.mine);
       // Riquadro compatto: nome, tappe del torneo e una riga sulla propria squadra; il tabellone completo si apre toccandolo
       const card = (sub, v, c, opp2) => '<button class="card thc" onclick="trHomeGo(\'' + id + '\',\'' + v + '\',\'' + (c || '') + '\')">' +
@@ -1022,8 +1046,8 @@
         const B = bracketGeneric(o); cols = B.rounds.map(rd => ({ t: rd.title, keys: rd.keys }));
       }
       return card(sub, 'b', c, opp2);
-    }).join('');
-  };
+    }
+  }
 
   window.torneoBtn = function (t, mgr) {
     const n = tourList().length;
@@ -1198,7 +1222,7 @@
     const imp = mgr ? pasteCard(o) : '';
     const legend = fmtOf(o) === 'memorial' ? '<div class="tzl"><span><i class="tz z1"></i>1ª–4ª: ottavi Gold-Silver</span><span><i class="tz z2"></i>5ª–8ª: ottavi Bronze-Copper</span></div>'
       : (qOf(o) && goOn ? '<div class="tzl"><span><i class="tz z1"></i>Qualificate ' + nxt + '</span></div>' : '');
-    if (part === 'p') return chips + (mgr ? dayCard(o, g, multi) + imp : '') + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form;
+    if (part === 'p') return chips + (mgr ? lostCard(o) + dayCard(o, g, multi) + imp : '') + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form;
     // legenda delle zone subito sotto la tabella, prima delle note
     return chips + tbl.replace('</div><p class="mu"', '</div>' + legend + '<p class="mu"') + force + mine + (mgr ? nextCard(o) : '');
   }
@@ -1329,6 +1353,10 @@
   const compSub = o => hasGroups(o) ? (multiPh(o) ? nfOf(o) + ' fasi a gironi' + (hasKo(o) ? ' · fase finale' : '') : fmtOf(o) === 'memorial' ? GLn(o).length + ' gironi · fasi finali' : GLn(o).length > 1 ? GLn(o).length + ' gironi' + (hasKo(o) ? ' · fase finale' : '') : (hasKo(o) ? 'Girone · fase finale' : 'Campionato')) : 'Eliminazione diretta';
   const compCard = (o, on) => '<button class="tcp' + (on ? ' on' : '') + '" onclick="trPick(\'' + E(o.id) + '\')"><span class="tcpk">' + ic('trophy') + (o.mine ? E(o.mine) : 'Torneo') + '</span><b>' + E(o.name) + '</b><span>' + E(compSub(o) + ' · a ' + (sizeOk(o.size) || teamSize(team()))) + '</span></button>';
   window.torneoView = function (t, mgr) {
+    try { return torneoView0(t, mgr); }
+    catch (e) { console.error(e); return '<div class="card" style="white-space:normal"><b>Non riesco a mostrare il torneo.</b><p class="mu">Errore: ' + E((e && e.message) || String(e)) + '</p></div>'; }
+  };
+  function torneoView0(t, mgr) {
     const x = X(), s = st(), list = x ? [] : tourList();
     const toCal = '';   // anche per i tifosi Torneo è una scheda in basso: niente tasto per tornare alle partite
     const back = x ? '<p style="margin:6px 0"><button class="s" onclick="' + (x.back || 'trList()') + '">' + ic('back') + ' Indietro</button></p>' : toCal;
@@ -1379,5 +1407,5 @@
         shareCard(o) + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">' + (o.sh ? 'Esci dal torneo condiviso' : 'Elimina il torneo') + '</button></p></div>';
     } else body = groupsView(o, mgr, v);
     return back + (x ? '<h1 style="margin:4px 2px 12px">' + E(o.name) + '</h1>' : hd + comps) + tabs + phs + body;
-  };
+  }
 })();

@@ -8,7 +8,8 @@ const kindLbl=x=>x.tourn||(x&&x.inh?'Partitella tra di noi':'Amichevole');
 const matchComp=x=>[kindLbl(x),matchPhase(x)].filter(Boolean).join(' · ');
 function phaseFields(pre,x,dis){const p=PHASES[x&&x.ph]?x.ph:'',d=dis?'disabled':'';
   return `<div class="row"><div><label for="${pre}ph">Giornata / fase</label><select id="${pre}ph" ${d} onchange="phaseSync('${pre}')"><option value="">Nessuna</option>${Object.keys(PHASES).map(k=>`<option value="${k}" ${p===k?'selected':''}>${PHASES[k]}</option>`).join('')}</select></div>
-  <div id="${pre}pdw" style="display:${p==='G'?'block':'none'}"><label for="${pre}dn">Numero giornata</label><input id="${pre}dn" type="number" min="1" max="99" inputmode="numeric" value="${esc((x&&x.dn)||'')}" ${d}>${tphField(pre,x&&x.tourn,x&&x.tph,d)}</div>
+  <div id="${pre}pdw" style="display:${p==='G'?'block':'none'}"><label for="${pre}dn">Numero giornata</label><input id="${pre}dn" type="number" min="1" max="99" inputmode="numeric" value="${esc((x&&x.dn)||'')}" ${d}></div>
+  <div id="${pre}tpw" style="display:${TPH_OK(p)?'block':'none'}">${tphField(pre,x&&x.tourn,x&&x.tph,d)}</div>
   <div id="${pre}pxw" style="display:${p?'block':'none'}"><label for="${pre}px">Dettaglio (facoltativo)</label><input id="${pre}px" maxlength="30" placeholder="es. Gold, Play Out" value="${esc((x&&x.phx)||'')}" ${d}></div></div>`}
 // Tipo di partita: Amichevole oppure Torneo / campionato. Con Amichevole spariscono torneo e fase (pre = 'm' nuova partita, 'e' modifica).
 function kindSeg(pre,fr,inh,sz){sz=sizeOk(sz)||teamSize(S.teams.find(t=>t.id===S.tid));const b=(on,attr,click,n)=>`<button type="button" role="radio" aria-checked="${on}" class="${on?'on':''}" onclick="${click}">${n}</button>`;
@@ -89,17 +90,20 @@ function sideAuto(k){const rows=[...document.querySelectorAll('.sdr[data-id]')];
   let l=rows.map(r=>({r,v:ov(r.dataset.id),z:Math.random()}));l.sort(k==='e'?(a,b)=>b.v-a.v||a.z-b.z:(a,b)=>a.z-b.z);
   l.forEach((e,i)=>{const s=k==='e'?([0,3].includes(i%4)?'a':'b'):(i%2?'b':'a');const b=e.r.querySelector('button[data-s="'+s+'"]');if(b)sideSet(b,s)})}
 // fase a gironi del torneo (1ª fase, Poule Scudetto…), solo se il torneo ne ha più di una
+// la fase a gironi si sceglie con Giornata, Altra fase o nessuna giornata (non per ottavi, quarti, finali…)
+const TPH_OK=p=>!p||p==='G'||p==='A';
 function tphField(pre,tourn,cur,d){const l=typeof trPhases==='function'?trPhases(tourn):[];
   return `<span id="${pre}tphw">${l.length?`<label for="${pre}tph">Fase del torneo</label><select id="${pre}tph" ${d||''}><option value="">In base alla data</option>${l.map((n,i)=>`<option value="${i}" ${cur!=null&&cur!==''&&+cur===i?'selected':''}>${esc(n)}</option>`).join('')}</select>`:''}</span>`}
 const tournInp=pre=>document.getElementById(pre==='m'?'mt':'etr');
 function tphSync(pre){const w=document.getElementById(pre+'tphw'),t=tournInp(pre);if(!w||!t)return;const g=document.getElementById(pre+'tph'),cur=g?g.value:'';w.outerHTML=tphField(pre,t.value,cur)}
 ['change','input'].forEach(ev=>document.addEventListener(ev,e=>{const id=e.target&&e.target.id;if(id==='mt')tphSync('m');else if(id==='etr')tphSync('e')}));
-function phaseSync(pre){const p=document.getElementById(pre+'ph').value;document.getElementById(pre+'pdw').style.display=p==='G'?'block':'none';document.getElementById(pre+'pxw').style.display=p?'block':'none'}
+function phaseSync(pre){const p=document.getElementById(pre+'ph').value;document.getElementById(pre+'pdw').style.display=p==='G'?'block':'none';const tw=document.getElementById(pre+'tpw');if(tw)tw.style.display=TPH_OK(p)?'block':'none';document.getElementById(pre+'pxw').style.display=p?'block':'none'}
 // Restituisce i campi da salvare, oppure null (con avviso) se manca il numero della giornata.
 function phaseRead(pre){const p=(document.getElementById(pre+'ph')||{}).value||'';
   if(p==='G'){const n=parseInt((document.getElementById(pre+'dn')||{}).value,10);if(!(n>=1&&n<=99)){toast('Indica il numero della giornata.');return null}
     const g=document.getElementById(pre+'tph'),gv=g&&g.value!==''?+g.value:'';return{ph:'G',dn:n,phx:String((document.getElementById(pre+'px')||{}).value||'').trim(),tph:gv}}
-  return{ph:p,dn:0,tph:'',phx:p?String((document.getElementById(pre+'px')||{}).value||'').trim():''}}
+  const g=document.getElementById(pre+'tph'),gv=TPH_OK(p)&&g&&g.value!==''?+g.value:'';
+  return{ph:p,dn:0,tph:gv,phx:p?String((document.getElementById(pre+'px')||{}).value||'').trim():''}}
 const tourNames=extra=>[...new Set([...(typeof trNames==='function'?trNames():[]),...extra])];
 const matchPlace=x=>[x.location,x.field?'Campo '+x.field:''].filter(Boolean).join(' · ');
 // Ospiti: giocatori non iscritti alla squadra che valgono per una sola partita. Stanno dentro la partita (x.guests), non nella rosa,
