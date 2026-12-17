@@ -42,7 +42,52 @@
   const GLn = o => GL(o).filter(g => (o.groups[g] || []).length);
   const hasGroups = o => GLn(o).length > 0;
   const qOf = o => (fmtOf(o) === 'memorial' ? 4 : Math.max(0, +o.q || 0));
-  const hasKo = o => fmtOf(o) === 'memorial' || fmtOf(o) === 'ko' || (+o.q > 0 && hasGroups(o));
+  const hasKo = o => {
+    if (o.__nx) return false;                                         // dopo questa fase ce n'è un'altra a gironi
+    if (o.__ph == null && multiPh(o)) return hasKo(lastV(o));
+    return fmtOf(o) === 'memorial' || fmtOf(o) === 'ko' || (+o.q > 0 && hasGroups(o));
+  };
+  // ---------- più fasi a gironi ----------
+  // La 1ª fase sta nei campi di sempre (groups, res, force, legs, q); le fasi successive in o.fasi = [{ groups, res, force, legs, q, from }].
+  // o.nf = quante fasi a gironi sono previste. "from" = giorno di inizio della fase: le partite dell'app da quel giorno contano lì.
+  // Una "vista" di fase è il torneo con i campi della fase scelta al posto di quelli della 1ª: tutto il resto del codice la usa come un torneo normale,
+  // e save() rimette i campi della fase al loro posto.
+  const SK = ['groups', 'res', 'force', 'legs', 'q'];
+  const SKD = { groups: {}, res: [], force: {}, legs: 1, q: 0 };
+  const nfOf = o => (fmtOf(o) === 'groups' ? Math.max(1 + (o.fasi || []).length, Math.min(4, +o.nf || 1)) : 1);
+  const multiPh = o => nfOf(o) > 1;
+  const phName = i => (i + 1) + 'ª fase';
+  function phView(o, i) {
+    if (!o || o.__ph != null) return o;
+    const fs = o.fasi || [], n = 1 + fs.length, nf = nfOf(o);
+    if (i == null || !(i >= 0)) i = n > 1 ? curPh(o) : 0;
+    i = Math.min(n - 1, i);
+    const v = Object.assign({}, o);
+    if (i > 0) SK.forEach(k => { v[k] = fs[i - 1][k] != null ? clone(fs[i - 1][k]) : clone(SKD[k]); });
+    v.__ph = i; v.__n = n; v.__nf = nf; v.__nx = i < nf - 1;
+    v.__lo = i ? (fs[i - 1].from || '') : ''; v.__hi = i < n - 1 ? (fs[i].from || '') : '';
+    return v;
+  }
+  const lastV = o => phView(o, (o.fasi || []).length);
+  // fase in corso: la prima che ha ancora gironi aperti, altrimenti l'ultima creata
+  function curPh(o) {
+    const n = 1 + (o.fasi || []).length;
+    for (let i = 0; i < n; i++) { const v = phView(o, i); if (GLn(v).some(g => !gdone(v, g))) return i; }
+    return n - 1;
+  }
+  function unview(v) {
+    if (v.__ph == null) return v;
+    const out = clone(v);
+    ['__ph', '__n', '__nf', '__nx', '__lo', '__hi'].forEach(k => delete out[k]);
+    if (v.__ph > 0) {
+      const r = tourList().find(q => q.id === v.id) || v;
+      SK.forEach(k => { out[k] = clone(r[k] != null ? r[k] : SKD[k]); });
+      out.fasi = clone(r.fasi || []);
+      const f = out.fasi[v.__ph - 1] = out.fasi[v.__ph - 1] || {};
+      SK.forEach(k => { f[k] = clone(v[k]); });
+    }
+    return out;
+  }
   const allTeams = o => (fmtOf(o) === 'ko' ? (o.teams || []) : GL(o).flatMap(g => o.groups[g]));
   const isTour = q => q && typeof q === 'object' && q.name;
   function tourList() {
@@ -51,10 +96,12 @@
     Object.keys(t.tourns || {}).forEach(id => { if (isTour(t.tourns[id])) out.push(Object.assign({}, clone(t.tourns[id]), { id })); });
     return out;
   }
-  const T = () => {
+  // Tr() = il torneo intero; T() = la fase scelta (o quella in corso)
+  const Tr = () => {
     const x = X(); if (x) return isTour(x.o) ? x.o : null;
     const id = st().id; return tourList().find(o => o.id === id) || null;
   };
+  const T = () => { const r = Tr(); return r ? phView(r, st().ph) : null; };
   function fmtText(o) {
     return sizeLbl(sizeOk(o.size) || teamSize(team())) + ' · ' + fmtText0(o);
   }
@@ -62,13 +109,14 @@
     const f = fmtOf(o), ng = GLn(o).length;
     if (f === 'memorial') return '4 gironi + Gold, Silver, Bronze, Copper';
     if (f === 'ko') return 'Eliminazione diretta · ' + (o.teams || []).length + ' squadre';
+    if (multiPh(o)) return nfOf(o) + ' fasi a gironi · 1ª fase ' + (ng === 1 ? 'a girone unico' : 'con ' + ng + ' gironi') + ' · ' + (legsOf(o) === 2 ? 'andata e ritorno' : 'solo andata');
     return (ng === 1 ? 'Campionato' : ng + ' gironi') + ' · ' + (legsOf(o) === 2 ? 'andata e ritorno' : 'solo andata') + (+o.q > 0 ? ' · poi eliminazione diretta (primi ' + o.q + (ng > 1 ? ' per girone' : '') + ')' : '');
   }
 
   function save(o) {
     const t = team(); if (!t) return;
     delete st().ed;   // qualsiasi salvataggio chiude la modifica in corso (gli indici dei risultati possono cambiare)
-    const cl = clone(o), patch = {};
+    const cl = clone(unview(o)), patch = {};
     if (cl.id === 'legacy') { cl.id = newId(); st().id = cl.id; patch.tourn = null; t.tourn = null; }
     t.tourns = Object.assign({}, t.tourns || {}, { [cl.id]: cl }); patch.tourns = t.tourns;
     Promise.resolve(S.db.doc('teams/' + t.id).update(patch)).catch(e => toast('Salvataggio non riuscito: ' + ((e && (e.message || e.code)) || 'errore')));
@@ -94,6 +142,10 @@
     ((x ? x.matches : S.matches) || []).forEach(m => {
       if (!x && (m.tid !== S.tid || norm(m.tourn) !== norm(o.name))) return;
       if (m.ph && m.ph !== 'G') return;   // ottavi, quarti, finali…: non contano nella classifica del girone
+      if (o.__n > 1) {                     // più fasi: ogni partita conta nella fase in cui è stata giocata
+        const d = m.date || '';
+        if (!d ? o.__ph !== o.__n - 1 : ((o.__lo && d < o.__lo) || (o.__hi && d >= o.__hi))) return;
+      }
       const h = nameOf(m.tid), a = gName(m.opp);
       if (!h || !a || nn(h) === nn(a) || gOf(h) !== gOf(a)) return;
       const key = [nn(h), nn(a)].sort().join('|') + '|' + (m.date || '');
@@ -156,6 +208,7 @@
       if (!x && m.tid !== S.tid) return;
       if (norm(m.tourn) !== norm(o.name)) return;
       if (m.ph === 'G') return;
+      if (o.__lo && (m.date || '') < o.__lo) return;   // più fasi a gironi: il tabellone viene dopo l'ultima
       const h = nameOf(m.tid), a = find(m.opp);
       if (!h || !a || nn(h) === nn(a)) return;
       if (!m.ph && hasGroups(o) && gOf(h) === gOf(a)) return;   // senza fase indicata e tra squadre dello stesso girone: è una partita del girone
@@ -267,19 +320,20 @@
       return { id: it.o.id, v: 'g', g: it.g };
     }
     const l = tourList();
-    if (l.length === 1) { const o = l[0]; return { id: o.id, v: hasKo(o) && !(hasGroups(o) && GLn(o).some(g => !gdone(o, g))) ? 'b' : 'g' }; }
+    if (l.length === 1) { const o = l[0], c = phView(o); return { id: o.id, v: hasKo(o) && !c.__nx && !(hasGroups(c) && GLn(c).some(g => !gdone(c, g))) ? 'b' : 'g' }; }
     return null;
   }
   window.trOpen = () => { S.tab = 'trn'; S.tr = { v: 'g', id: null }; try { const a = trAuto(); if (a) Object.assign(S.tr, a); } catch (e) {} R(); };
   window.trBack = () => { S.tab = 'home'; R(); };
-  window.trList = () => { const s = st(); s.id = null; s.v = 'g'; s.imp = ''; R(); };
-  window.trPick = id => { const s = st(), o = tourList().find(q => q.id === id); if (!o) return; s.id = id; s.v = hasGroups(o) ? 'g' : 'b'; s.g = null; s.imp = ''; s.sz = 0; R(); };
+  window.trList = () => { const s = st(); s.id = null; s.v = 'g'; s.ph = null; s.imp = ''; R(); };
+  window.trPick = id => { const s = st(), o = tourList().find(q => q.id === id); if (!o) return; s.id = id; s.v = hasGroups(o) ? 'g' : 'b'; s.g = null; s.ph = null; s.nx = null; s.imp = ''; s.sz = 0; R(); };
+  window.trPh = i => { const s = st(); s.ph = +i; s.g = null; s.gd = null; s.dn = null; s.nx = null; s.pv = null; s.imp = ''; if (s.v === 'b') s.v = 'g'; R(); };
   window.trNew = () => { const s = st(); s.v = 'new'; s.id = null; s.sw = s.sw || swDef(); R(); };
-  const swDef = () => ({ fm: 'league', name: '', ng: 2, legs: 1, q: 0, tg: {}, list: '', size: teamSize(team()), half: '' });
+  const swDef = () => ({ fm: 'league', name: '', ng: 2, legs: 1, q: 0, nf: 1, tg: {}, list: '', size: teamSize(team()), half: '' });
   const sw = () => { const s = st(); return s.sw || (s.sw = swDef()); };
   window.trSwFm = fm => { const w = sw(); w.fm = fm; if (fm === 'memorial') { w.ng = 4; w.legs = 1; w.size = 5; } R(); };
   window.trSwSz = n => { const w = sw(); w.size = sizeOk(n) || 5; R(); };
-  window.trSwR = (f, v) => { const w = sw(); w[f] = f === 'ng' ? Math.min(8, Math.max(2, +v || 2)) : (+v || 0); R(); };
+  window.trSwR = (f, v) => { const w = sw(); w[f] = f === 'ng' ? Math.min(8, Math.max(2, +v || 2)) : f === 'nf' ? Math.min(4, Math.max(1, +v || 1)) : (+v || 0); R(); };
   window.trSw = (f, v) => { sw()[f] = v; };
   window.trSwG = (g, v) => { sw().tg[g] = v; };
   window.trPreset = () => { const w = sw(); w.fm = 'memorial'; w.ng = 4; w.legs = 1; w.name = PRESET.name; GL(PRESET).forEach(g => { w.tg[g] = PRESET.groups[g].join('\n'); }); R(); };
@@ -297,12 +351,14 @@
         o.legs = +w.legs === 2 ? 2 : 1;
         const minSize = Math.min(...GL(o).map(g => o.groups[g].length));
         o.q = Math.min(Math.max(0, +w.q || 0), minSize);
-        if (o.q > 0 && o.q * ng < 2) return toast('Per la fase finale servono almeno 2 squadre qualificate in tutto.');
+        const nf = Math.min(4, Math.max(1, +w.nf || 1)); if (nf > 1) o.nf = nf;
+        if (nf === 1 && o.q > 0 && o.q * ng < 2) return toast('Per la fase finale servono almeno 2 squadre qualificate in tutto.');
+        if (nf > 1 && o.q > 0 && o.q * ng < 4) return toast('Per la ' + phName(1) + ' servono almeno 4 squadre qualificate in tutto (oppure 0 = passano tutte).');
       }
     }
     const all = allTeams(o).map(norm);
     if (new Set(all).size !== all.length) return toast('Ci sono due squadre con lo stesso nome.');
-    const s = st(); s.id = o.id; s.v = hasGroups(o) ? 'g' : 'b'; s.g = null; s.sw = null;
+    const s = st(); s.id = o.id; s.v = hasGroups(o) ? 'g' : 'b'; s.g = null; s.ph = null; s.sw = null;
     save(o);
     toast('Torneo creato', true);
   };
@@ -512,12 +568,13 @@
     const fix = n => ren[norm(n)] || n, has = n => all.includes(norm(n));
     o.name = name;
     { const z = sizeOk(st().sz) || sizeOk(o.size) || teamSize(team()), h = num(val('tr-shm')); o.size = z; if (h) o.half = Math.min(h, 60); else delete o.half; st().sz = 0; }
+    if (document.getElementById('tr-snf')) { const nf = Math.min(4, Math.max(o.__n || 1, +val('tr-snf') || 1)); if (nf > 1) o.nf = nf; else delete o.nf; if (o.__ph != null) o.__nx = o.__ph < nf - 1; }
     if (fmtOf(o) === 'groups' && document.getElementById('tr-sq')) { const mn = Math.min(...GL(o).map(g => o.groups[g].length)); o.q = Math.min(Math.max(0, num(val('tr-sq')) || 0), mn); }
     const before = (o.res || []).length;
     o.res = (o.res || []).map(r => ({ ...r, h: fix(r.h), a: fix(r.a) })).filter(r => has(r.h) && has(r.a));
     lost = before - o.res.length;
-    Object.keys(o.ov || {}).forEach(k => { o.ov[k] = fix(o.ov[k]); if (!has(o.ov[k])) delete o.ov[k]; });
-    if (o.mine) o.mine = has(fix(o.mine)) ? fix(o.mine) : '';
+    if (!o.__nx) Object.keys(o.ov || {}).forEach(k => { o.ov[k] = fix(o.ov[k]); if (!has(o.ov[k])) delete o.ov[k]; });
+    if (o.mine) o.mine = !o.__ph ? (has(fix(o.mine)) ? fix(o.mine) : '') : fix(o.mine);   // nelle fasi successive la mia squadra può essere già uscita
     st().imp = ''; save(o);
     toast('Torneo aggiornato' + (lost ? ' (' + lost + ' risultati di squadre tolte eliminati)' : ''), true);
   };
@@ -632,18 +689,25 @@
         (full ? '<td class="x">' + r.gf + '</td><td class="x">' + r.ga + '</td>' : '') + '<td>' + (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga) + '</td><td><b>' + r.pt + '</b></td></tr>').join('') + '</tbody></table>';
   };
 
+  // la fase più avanzata (fino a quella in corso) in cui c'è la mia squadra
+  function mineView(o) {
+    const me = norm(o.mine); if (!me) return null;
+    for (let i = phView(o).__ph; i >= 0; i--) { const v = phView(o, i); if (GL(v).some(g => (v.groups[g] || []).some(y => norm(y) === me))) return v; }
+    return null;
+  }
   // classifiche dei miei gironi, per la scheda "Classifiche" (in cima alla vista "Squadra")
   window.trClsPick = id => { st().cls = id; R(); };
   window.torneoClassifica = function () {
     if (X()) return '';
-    const items = tourList().map(o => {
-      if (!o.mine) return null;
+    const items = tourList().map(o0 => {
+      if (!o0.mine) return null;
+      const o = mineView(o0); if (!o) return null;
       const g = GL(o).find(x => o.groups && o.groups[x] && o.groups[x].some(y => norm(y) === norm(o.mine))); return g ? { o, g } : null;
     }).filter(Boolean);
     if (!items.length) return '';
     const cur = items.find(i => i.o.id === st().cls) || items[0], o = cur.o, g = cur.g;
     const chips = items.length > 1 ? '<select aria-label="Scegli il torneo" style="width:100%;margin-bottom:8px" onchange="trClsPick(this.value)">' + items.map(i => '<option value="' + E(i.o.id) + '"' + (i === cur ? ' selected' : '') + '>' + E(i.o.name) + '</option>').join('') + '</select>' : '';
-    return chips + '<div class="card" style="padding:10px 10px 6px"><b>' + E(o.name) + (GLn(o).length > 1 ? ' · Girone ' + g : '') + '</b><div style="overflow-x:auto">' + stRows(o, g, false) +
+    return chips + '<div class="card" style="padding:10px 10px 6px"><b>' + E(o.name) + (o.__nf > 1 ? ' · ' + phName(o.__ph) : '') + (GLn(o).length > 1 ? ' · Girone ' + g : '') + '</b><div style="overflow-x:auto">' + stRows(o, g, false) +
       '</div><p style="margin:8px 0 4px"><button class="s" onclick="trOpen();trPick(\'' + E(o.id) + '\')">' + ic('trophy') + ' Apri il torneo</button></p></div>';
   };
 
@@ -651,9 +715,10 @@
   const myCat = k => { const m = /^(?:Q|S|F)(GOLD|SILVER|BRONZE|COPPER)/.exec(k); return m ? m[1] : null; };
   function homeItem(o) {
     if (!o.mine) return null;
+    const root = o; o = phView(o);
     const me = norm(o.mine), inN = n => n && ((n.h && norm(n.h) === me) || (n.a && norm(n.a) === me));
     const apps = (S.matches || []).filter(m => m.tid === S.tid && norm(m.tourn) === norm(o.name));
-    const anyRes = (o.res || []).length || Object.keys(o.ko || {}).length || apps.length;
+    const anyRes = (root.res || []).length || (root.fasi || []).length || Object.keys(o.ko || {}).length || apps.length;
     if (!anyRes) return null;                                            // non ancora iniziato
     if (apps.length) {                                                   // nessuna partita nell'ultimo mese e niente in programma: torneo lasciato a metà
       const lim = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
@@ -663,7 +728,7 @@
     const groupsOpen = gl.length && gl.some(g => !gdone(o, g));
     if (groupsOpen || !hasKo(o)) {
       if (!myG) return null;
-      if (!hasKo(o) && !groupsOpen) return null;                         // campionato concluso
+      if (!hasKo(o) && !groupsOpen && !o.__nx) return null;              // campionato concluso (con un'altra fase in arrivo resta visibile)
       return { o, ph: 'g', g: myG };
     }
     let N, keys, finals;
@@ -689,10 +754,11 @@
     }
     const B = it.ph === 'g' || !hasKo(o) ? null : bracketGeneric(o);
     const rn = B ? B.rounds.map(r => String(r.title).replace(/ di finale$/, '').replace(/^Semifinali$/, 'Semi')) : [];
-    const names = (hasGroups(o) ? ['Gironi'] : []).concat(rn.length ? rn : hasKo(o) ? ['Fase finale'] : []);
+    const gn = !hasGroups(o) ? [] : o.__nf > 1 ? Array.from({ length: o.__nf }, (_, i) => phName(i)) : ['Gironi'];
+    const names = gn.concat(rn.length ? rn : hasKo(o) ? ['Fase finale'] : []);
     if (names.length < 2) return '';
-    if (it.ph === 'g') return stepsHtml(names, 0, false);
-    const ri = B ? B.rounds.findIndex(r => r.keys.includes(it.last)) : -1, off = hasGroups(o) ? 1 : 0, n = it.last ? it.N[it.last] : null;
+    if (it.ph === 'g') return stepsHtml(names, o.__ph || 0, false);
+    const ri = B ? B.rounds.findIndex(r => r.keys.includes(it.last)) : -1, off = gn.length, n = it.last ? it.N[it.last] : null;
     return stepsHtml(names, Math.max(off, ri + off), !!(n && n.w));
   }
   // Palmarès per la carta dei dirigenti: i tornei conclusi e come è andata la propria squadra
@@ -702,7 +768,9 @@
     tourList().forEach(o => {
       try {
         if (!o.mine) return;
-        const me = norm(o.mine);
+        const me = norm(o.mine), root = o;
+        o = lastV(o);
+        if (o.__nx) return;                                             // mancano ancora fasi a gironi
         if (hasKo(o)) {
           let N, keys, finals;
           if (fmtOf(o) === 'memorial') { N = bracketMemorial(o); keys = Object.keys(N); finals = keys.filter(k => k[0] === 'F'); }
@@ -713,16 +781,17 @@
           const k = mine[mine.length - 1], n = N[k], won = n.w && norm(n.w) === me;
           out.push({ name: o.name, txt: finals.includes(k) ? (won ? 'Vinto: ' : 'Finale persa: ') + n.title : 'Fuori: ' + n.title });
         } else if (hasGroups(o)) {
-          const gl = GLn(o), g = gl.find(x => o.groups[x].some(y => norm(y) === me));
-          if (!g || gl.some(x => !gdone(o, x))) return;
-          const pos = standings(o, g).findIndex(r => norm(r.n) === me) + 1;
-          if (pos) out.push({ name: o.name, txt: pos + 'º posto' + (gl.length > 1 ? ' nel girone ' + g : '') });
+          if (GLn(o).some(x => !gdone(o, x))) return;
+          const v = mineView(root) || o, gl = GLn(v), g = gl.find(x => v.groups[x].some(y => norm(y) === me));
+          if (!g) return;
+          const pos = standings(v, g).findIndex(r => norm(r.n) === me) + 1;
+          if (pos) out.push({ name: o.name, txt: pos + 'º posto' + (gl.length > 1 ? ' nel girone ' + g : '') + (v.__nf > 1 ? ' (' + phName(v.__ph) + ')' : '') });
         }
       } catch (e) {}
     });
     return out;
   };
-  window.trHomeGo = (id, v, c, sel) => { trOpen(); const s = st(); const same = s.id === id; s.id = id; s.v = v; if (!same) s.g = null; s.c = c || null; s.sel = sel || null; s.sx = {}; R(); };
+  window.trHomeGo = (id, v, c, sel) => { trOpen(); const s = st(); const same = s.id === id; s.id = id; s.v = v; s.ph = null; if (!same) s.g = null; s.c = c || null; s.sel = sel || null; s.sx = {}; R(); };
   window.torneoHome = function () {
     if (X()) return '';
     let items = [];
@@ -737,7 +806,7 @@
         '<button class="s" onclick="trHomeGo(\'' + id + '\',\'' + v + '\',\'' + (c || '') + '\')">' + ic('trophy') + ' Apri</button></div>';
       if (it.ph === 'g') {
         const rows = standings(o, it.g), pos = rows.findIndex(r => norm(r.n) === me) + 1, r = rows[pos - 1];
-        const sub = (GLn(o).length > 1 ? 'Fase a gironi · Girone ' + it.g : 'Classifica') + ' · ' + pos + 'ª su ' + rows.length + ' · ' + r.pt + ' pt in ' + r.g + (r.g === 1 ? ' partita' : ' partite');
+        const sub = (o.__nf > 1 ? phName(o.__ph) + (GLn(o).length > 1 ? ' · Girone ' + it.g : '') : GLn(o).length > 1 ? 'Fase a gironi · Girone ' + it.g : 'Classifica') + ' · ' + pos + 'ª su ' + rows.length + ' · ' + r.pt + ' pt in ' + r.g + (r.g === 1 ? ' partita' : ' partite');
         return card(sub, 'g', null);
       }
       const N = it.N, k = it.last, n = k ? N[k] : null;
@@ -791,7 +860,7 @@
     const w = sw(), fm = w.fm;
     const chip = (k, n) => '<button class="chip' + (fm === k ? ' on' : '') + '" onclick="trSwFm(\'' + k + '\')">' + n + '</button>';
     const ta = (g, ph) => '<label for="tr-g' + g + '">' + ph + '</label><textarea id="tr-g' + g + '" rows="5" style="width:100%" oninput="trSwG(\'' + g + '\',this.value)">' + E(w.tg[g] || '') + '</textarea>';
-    const desc = { league: 'Un solo girone con tutte le squadre. Classifica a punti, con la possibilità di una fase finale.', groups: 'Più gironi, con la possibilità di una fase finale a eliminazione diretta dei primi di ogni girone.', ko: 'Solo eliminazione diretta, senza gironi: gli accoppiamenti seguono l’ordine delle teste di serie.', memorial: 'Quattro gironi da otto, poi ottavi, quarti, semifinali Play Off/Play Out e finali nelle categorie Gold, Silver, Bronze e Copper.' }[fm];
+    const desc = { league: 'Un solo girone con tutte le squadre. Classifica a punti, con la possibilità di altre fasi a gironi e di una fase finale.', groups: 'Più gironi, con la possibilità di altre fasi a gironi e di una fase finale a eliminazione diretta.', ko: 'Solo eliminazione diretta, senza gironi: gli accoppiamenti seguono l’ordine delle teste di serie.', memorial: 'Quattro gironi da otto, poi ottavi, quarti, semifinali Play Off/Play Out e finali nelle categorie Gold, Silver, Bronze e Copper.' }[fm];
     const ng = fm === 'league' ? 1 : fm === 'memorial' ? 4 : Math.min(8, Math.max(2, +w.ng || 2));
     let body = '';
     if (fm === 'ko') body = '<label for="tr-list">Squadre (una per riga, la prima è la testa di serie n. 1)</label><textarea id="tr-list" rows="8" style="width:100%" oninput="trSw(\'list\',this.value)">' + E(w.list || '') + '</textarea>';
@@ -799,8 +868,11 @@
       if (fm === 'memorial') body += '<p><button class="s" onclick="trPreset()">Compila con il Memorial Stefanelli 2026</button></p>';
       if (fm === 'groups') body += '<label for="tr-ng">Numero di gironi</label><select id="tr-ng" onchange="trSwR(\'ng\',this.value)">' + [2, 3, 4, 5, 6, 7, 8].map(n => '<option' + (n === ng ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
       if (fm !== 'memorial') {
+        const nf = Math.min(4, Math.max(1, +w.nf || 1));
+        body += '<label for="tr-nf">Fasi a gironi</label><select id="tr-nf" onchange="trSwR(\'nf\',this.value)">' + [1, 2, 3, 4].map(n => '<option value="' + n + '"' + (n === nf ? ' selected' : '') + '>' + (n === 1 ? 'Una sola fase' : n + ' fasi') + '</option>').join('') + '</select>' +
+          (nf > 1 ? '<p class="mu" style="white-space:normal">Qui sotto scrivi le squadre della 1ª fase. Quando è finita, dal torneo prepari la 2ª fase: l’app ti propone già le squadre qualificate da mettere nei nuovi gironi. Dopo l’ultima fase puoi fare l’eliminazione diretta.</p>' : '');
         body += '<label for="tr-lg">Partite tra le squadre dello stesso girone</label><select id="tr-lg" onchange="trSwR(\'legs\',this.value)"><option value="1"' + (+w.legs !== 2 ? ' selected' : '') + '>Solo andata</option><option value="2"' + (+w.legs === 2 ? ' selected' : '') + '>Andata e ritorno</option></select>' +
-          '<label for="tr-q">' + (fm === 'league' ? 'Quante squadre passano alla fase finale (0 = nessuna, è solo un campionato)' : 'Quante squadre per girone passano alla fase finale a eliminazione diretta (0 = nessuna)') + '</label><input id="tr-q" type="number" min="0" max="16" inputmode="numeric" value="' + E(w.q || 0) + '" oninput="trSw(\'q\',this.value)">';
+          '<label for="tr-q">' + (+w.nf > 1 ? (fm === 'league' ? 'Quante squadre passano alla 2ª fase (0 = tutte)' : 'Quante squadre per girone passano alla 2ª fase (0 = tutte)') : fm === 'league' ? 'Quante squadre passano alla fase finale (0 = nessuna, è solo un campionato)' : 'Quante squadre per girone passano alla fase finale a eliminazione diretta (0 = nessuna)') + '</label><input id="tr-q" type="number" min="0" max="16" inputmode="numeric" value="' + E(w.q || 0) + '" oninput="trSw(\'q\',this.value)">';
       }
       for (let i = 0; i < ng; i++) body += ta(LET[i], ng === 1 ? 'Squadre (una per riga)' : 'Girone ' + LET[i] + ' (una squadra per riga)');
     }
@@ -812,13 +884,82 @@
       body + '<p style="margin-top:12px"><button class="p" onclick="trCreate()">Crea il torneo</button>' + (canBack ? ' <button class="s" onclick="trList()">Annulla</button>' : '') + '</p></div>';
   }
 
+  // ---------- fase successiva a gironi ----------
+  // squadre proposte: le prime q di ogni girone (0 = tutte). Da un girone unico si va a blocchi (1ª-4ª nel girone A, 5ª-8ª nel B…),
+  // da più gironi "a serpentina", così le squadre dello stesso girone finiscono in gironi diversi.
+  function propose(o, ng) {
+    const gl = GLn(o), q = qOf(o), seeds = [], out = {};
+    const tabs = gl.map(g => standings(o, g).map(r => r.n));
+    const max = Math.max(0, ...tabs.map(t => t.length)), lim = q > 0 ? q : max;
+    for (let pos = 0; pos < lim; pos++) tabs.forEach(t => { if (t[pos]) seeds.push(t[pos]); });
+    for (let i = 0; i < ng; i++) out[LET[i]] = [];
+    if (gl.length === 1) { const per = Math.ceil(seeds.length / ng); seeds.forEach((n, i) => out[LET[Math.min(ng - 1, Math.floor(i / per))]].push(n)); }
+    else seeds.forEach((n, i) => { const row = Math.floor(i / ng), c = i % ng; out[LET[row % 2 ? ng - 1 - c : c]].push(n); });
+    Object.keys(out).forEach(g => { out[g] = out[g].join('\n'); });
+    return out;
+  }
+  window.trNxOpen = () => {
+    const o = T(); if (!o) return;
+    const pg = GLn(o).length, ng = pg > 1 ? Math.max(1, Math.floor(pg / 2)) : 2;
+    st().nx = { ng, legs: legsOf(o), q: 0, tg: propose(o, ng) }; R();
+  };
+  window.trNxClose = () => { st().nx = null; R(); };
+  window.trNxR = (f, v) => {
+    const w = st().nx; if (!w) return;
+    if (f === 'ng') { w.ng = Math.min(8, Math.max(1, +v || 1)); w.tg = propose(T(), w.ng); R(); }
+    else w[f] = +v || 0;
+  };
+  window.trNxG = (g, v) => { const w = st().nx; if (w) w.tg[g] = v; };
+  window.trNxCreate = () => {
+    const v = T(), w = st().nx; if (!v || !w) return;
+    const groups = {};
+    for (let i = 0; i < w.ng; i++) { const g = LET[i], l = lines(w.tg[g]); if (l.length < 2) return toast((w.ng > 1 ? 'Il girone ' + g : 'Il girone') + ' deve avere almeno 2 squadre (una per riga).'); groups[g] = l; }
+    const all = Object.values(groups).flat().map(norm);
+    if (new Set(all).size !== all.length) return toast('Una squadra compare due volte.');
+    const known = new Set(allTeams(v).map(norm)), alien = Object.values(groups).flat().filter(n => !known.has(norm(n)));
+    if (alien.length) return toast('Queste squadre non sono nella ' + phName(v.__ph) + ': ' + alien.join(', ') + '. Controlla i nomi.');
+    const minSize = Math.min(...Object.values(groups).map(l => l.length));
+    const q = Math.min(Math.max(0, +w.q || 0), minSize);
+    const d = new Date(), from = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const root = clone(Tr()); root.fasi = (root.fasi || []).concat([{ groups, res: [], force: {}, legs: +w.legs === 2 ? 2 : 1, q, from }]);
+    root.nf = Math.max(nfOf(root), root.fasi.length + 1);
+    const s = st(); s.nx = null; s.ph = root.fasi.length; s.g = null; s.gd = null; s.dn = null; s.v = 'g';
+    save(root);
+    toast(phName(root.fasi.length) + ' creata', true);
+  };
+  window.trDelPh = () => {
+    const v = T(); if (!v || !v.__ph || v.__ph !== v.__n - 1) return;
+    ask({ title: 'Eliminare la ' + phName(v.__ph) + '?', msg: 'Spariscono i suoi gironi e i risultati inseriti. Le fasi precedenti restano come sono.', ok: 'Elimina', danger: 1, fn: () => {
+      const root = clone(Tr()); root.fasi = (root.fasi || []).slice(0, v.__ph - 1);
+      const s = st(); s.ph = null; s.g = null; s.v = 'g';
+      save(root);
+    } });
+  };
+  function nextCard(o) {
+    if (!o.__nx || o.__ph !== o.__n - 1) return '';
+    const nx = phName(o.__ph + 1), w = st().nx, done = GLn(o).every(g => gdone(o, g)), last = o.__ph + 1 === o.__nf - 1;
+    if (!w) return '<div class="card"><h3>' + nx + ' a gironi</h3><p class="mu" style="white-space:normal">' +
+      (done ? 'La ' + phName(o.__ph) + ' è conclusa: prepara la ' + nx + ' con le squadre qualificate.' : 'Quando la ' + phName(o.__ph) + ' è finita, prepara qui la ' + nx + ': ti propongo già le squadre qualificate, divise nei nuovi gironi.') +
+      '</p><p style="margin:0"><button class="' + (done ? 'p' : 's') + '" onclick="trNxOpen()">' + ic('plus') + ' Prepara la ' + nx + '</button></p></div>';
+    const ta = g => '<label for="tr-n' + g + '">' + (w.ng > 1 ? 'Girone ' + g + ' (una squadra per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-n' + g + '" rows="5" style="width:100%" oninput="trNxG(\'' + g + '\',this.value)">' + E(w.tg[g] || '') + '</textarea>';
+    let tas = ''; for (let i = 0; i < w.ng; i++) tas += ta(LET[i]);
+    return '<div class="card" id="tr-nx"><h3>Prepara la ' + nx + '</h3>' +
+      (done ? '' : '<p style="white-space:normal;color:var(--dg)"><b>Attenzione:</b> la ' + phName(o.__ph) + ' non è ancora conclusa, le squadre proposte seguono la classifica di adesso.</p>') +
+      '<label for="tr-nng">Numero di gironi</label><select id="tr-nng" onchange="trNxR(\'ng\',this.value)">' + [1, 2, 3, 4, 5, 6, 7, 8].map(n => '<option value="' + n + '"' + (n === w.ng ? ' selected' : '') + '>' + (n === 1 ? 'Girone unico' : n + ' gironi') + '</option>').join('') + '</select>' +
+      '<label for="tr-nlg">Partite tra le squadre dello stesso girone</label><select id="tr-nlg" onchange="trNxR(\'legs\',this.value)"><option value="1"' + (+w.legs !== 2 ? ' selected' : '') + '>Solo andata</option><option value="2"' + (+w.legs === 2 ? ' selected' : '') + '>Andata e ritorno</option></select>' +
+      '<label for="tr-nq">' + (last ? 'Quante squadre per girone passano poi alla fase finale a eliminazione diretta (0 = nessuna)' : 'Quante squadre per girone passano poi alla ' + phName(o.__ph + 2) + ' (0 = tutte)') + '</label><input id="tr-nq" type="number" min="0" max="16" inputmode="numeric" value="' + E(w.q || 0) + '" oninput="trNxR(\'q\',this.value)">' +
+      '<p class="mu" style="white-space:normal">Ho messo le squadre qualificate' + (qOf(o) ? ' (le prime ' + qOf(o) + (GLn(o).length > 1 ? ' di ogni girone' : '') + ')' : '') + ' nei nuovi gironi. Puoi spostarle tra un girone e l’altro cambiando le righe.</p>' + tas +
+      '<p style="margin-top:12px"><button class="p" onclick="trNxCreate()">Crea la ' + nx + '</button> <button class="s" onclick="trNxClose()">Annulla</button></p></div>';
+  }
+
   function groupsView(o, mgr, part) {
     const gl = GLn(o), s = st(), g = gl.includes(s.g) ? s.g : (gl[0] || 'A'), done = gdone(o, g), multi = gl.length > 1, two = legsOf(o) === 2;
     const chips = multi ? '<div class="csl">' + gl.map(x => '<button class="chip' + (x === g ? ' on' : '') + '" onclick="trGo(null,\'' + x + '\')">Girone ' + x + '</button>').join('') + '</div>' : '';
-    const cut = fmtOf(o) === 'memorial' ? 'Le prime 4 vanno agli ottavi Gold-Silver, dalla 5ª all’8ª agli ottavi Bronze-Copper. ' : (qOf(o) ? 'Le prime ' + qOf(o) + ' passano alla fase finale. ' : '');
+    const nxt = o.__nx ? 'alla ' + phName(o.__ph + 1) : 'alla fase finale', goOn = hasKo(o) || o.__nx;
+    const cut = fmtOf(o) === 'memorial' ? 'Le prime 4 vanno agli ottavi Gold-Silver, dalla 5ª all’8ª agli ottavi Bronze-Copper. ' : (qOf(o) ? 'Le prime ' + qOf(o) + ' passano ' + nxt + '. ' : '');
     const tbl = '<div class="card" style="padding:6px 10px;overflow-x:auto">' + stRows(o, g, true) + '</div><p class="mu" style="white-space:normal">' + cut + 'A parità di punti: differenza reti, poi gol fatti. ' +
-      (hasKo(o) ? (done ? 'Girone concluso.' : 'Il tabellone usa questo girone solo quando tutte le partite sono inserite' + (mgr ? ', oppure se lo segni come concluso.' : '.')) : '') + '</p>';
-    const force = mgr && hasKo(o) ? '<p><button class="s" onclick="trForce(\'' + g + '\')">' + ((o.force && o.force[g]) ? 'Riapri il girone' : 'Segna il girone come concluso') + '</button></p>' : '';
+      (o.__nx ? (done ? 'Girone concluso.' : '') : hasKo(o) ? (done ? 'Girone concluso.' : 'Il tabellone usa questo girone solo quando tutte le partite sono inserite' + (mgr ? ', oppure se lo segni come concluso.' : '.')) : '') + '</p>';
+    const force = mgr && goOn ? '<p><button class="s" onclick="trForce(\'' + g + '\')">' + ((o.force && o.force[g]) ? 'Riapri il girone' : 'Segna il girone come concluso') + '</button></p>' : '';
     const mine = mgr && !o.mine ? '<div class="card"><b>Qual è la tua squadra?</b><p class="mu" style="white-space:normal">Scegliila: le tue partite registrate nell’app con il nome «' + E(o.name) + '» entreranno da sole nelle classifiche.</p><select onchange="trMine(this.value)"><option value="">Scegli…</option>' +
       gl.map(x => '<optgroup label="' + (multi ? 'Girone ' + x : 'Squadre') + '">' + o.groups[x].map(n => '<option>' + E(n) + '</option>').join('') + '</optgroup>').join('') + '</select></div>' : '';
     const names = o.groups[g], man0 = o.res || [], inGr = n => names.some(x => norm(x) === norm(n));
@@ -856,10 +997,10 @@
     const lst = list.length ? '<h2>Risultati inseriti (' + list.length + ')</h2>' + dchips + '<div class="card">' + lstBody + '</div>' : '';
     const imp = mgr ? pasteCard(o) : '';
     const legend = fmtOf(o) === 'memorial' ? '<div class="tzl"><span><i class="tz z1"></i>1ª–4ª: ottavi Gold-Silver</span><span><i class="tz z2"></i>5ª–8ª: ottavi Bronze-Copper</span></div>'
-      : (qOf(o) && hasKo(o) ? '<div class="tzl"><span><i class="tz z1"></i>Qualificate alla fase finale</span></div>' : '');
+      : (qOf(o) && goOn ? '<div class="tzl"><span><i class="tz z1"></i>Qualificate ' + nxt + '</span></div>' : '');
     if (part === 'p') return chips + (mgr ? dayCard(o, g, multi) + imp : '') + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form;
     // legenda delle zone subito sotto la tabella, prima delle note
-    return chips + tbl.replace('</div><p class="mu"', '</div>' + legend + '<p class="mu"') + force + mine;
+    return chips + tbl.replace('</div><p class="mu"', '</div>' + legend + '<p class="mu"') + force + mine + (mgr ? nextCard(o) : '');
   }
 
   function node2Html(n, mgr, close) {
@@ -985,7 +1126,7 @@
   }
 
   // scheda di una competizione nel selettore in alto
-  const compSub = o => hasGroups(o) ? (fmtOf(o) === 'memorial' ? GLn(o).length + ' gironi · fasi finali' : GLn(o).length > 1 ? GLn(o).length + ' gironi' + (hasKo(o) ? ' · fase finale' : '') : (hasKo(o) ? 'Girone · fase finale' : 'Campionato')) : 'Eliminazione diretta';
+  const compSub = o => hasGroups(o) ? (multiPh(o) ? nfOf(o) + ' fasi a gironi' + (hasKo(o) ? ' · fase finale' : '') : fmtOf(o) === 'memorial' ? GLn(o).length + ' gironi · fasi finali' : GLn(o).length > 1 ? GLn(o).length + ' gironi' + (hasKo(o) ? ' · fase finale' : '') : (hasKo(o) ? 'Girone · fase finale' : 'Campionato')) : 'Eliminazione diretta';
   const compCard = (o, on) => '<button class="tcp' + (on ? ' on' : '') + '" onclick="trPick(\'' + E(o.id) + '\')"><span class="tcpk">' + ic('trophy') + (o.mine ? E(o.mine) : 'Torneo') + '</span><b>' + E(o.name) + '</b><span>' + E(compSub(o) + ' · a ' + (sizeOk(o.size) || teamSize(team()))) + '</span></button>';
   window.torneoView = function (t, mgr) {
     const x = X(), s = st(), list = x ? [] : tourList();
@@ -1000,17 +1141,22 @@
       }
     }
     const comps = x ? '' : '<div class="tcps">' + list.map(o => compCard(o, o.id === s.id)).join('') + (mgr ? '<button class="tcp add" onclick="trNew()">' + ic('plus') + '<b>Nuovo</b></button>' : '') + '</div>';
-    const o = T();
+    const o = T(), root = Tr();
     if (!o) return back + '<div class="card mu">Torneo non disponibile.</div>';
+    const L = lastV(root), koOn = hasKo(L);   // il tabellone viene dopo l'ultima fase a gironi
     let v = s.v === 'x' ? 'x' : s.v === 'b' ? 'b' : s.v === 'p' ? 'p' : 'g';
     if (v === 'p' && !hasGroups(o)) v = 'b';
     if (v === 'g' && !hasGroups(o)) v = 'b';
-    if (v === 'b' && !hasKo(o)) v = 'g';
+    if (v === 'b' && !koOn) v = 'g';
     if (v === 'x' && !mgr) v = hasGroups(o) ? 'g' : 'b';
     const tab = (k, n) => '<button role="tab" aria-selected="' + (v === k) + '" class="' + (v === k ? 'on' : '') + '" onclick="trGo(\'' + k + '\')">' + n + '</button>';
-    const tabs = '<div class="cl-seg tseg" role="tablist">' + (hasGroups(o) ? tab('g', 'Classifica') : '') + (hasKo(o) ? tab('b', 'Tabellone') : '') + (hasGroups(o) ? tab('p', 'Partite') : '') + (mgr ? '<button role="tab" aria-label="Impostazioni del torneo" aria-selected="' + (v === 'x') + '" class="tgear' + (v === 'x' ? ' on' : '') + '" onclick="trGo(\'x\')">' + ic('gear') + '</button>' : '') + '</div>';
+    const tabs = '<div class="cl-seg tseg" role="tablist">' + (hasGroups(o) ? tab('g', 'Classifica') : '') + (koOn ? tab('b', 'Tabellone') : '') + (hasGroups(o) ? tab('p', 'Partite') : '') + (mgr ? '<button role="tab" aria-label="Impostazioni del torneo" aria-selected="' + (v === 'x') + '" class="tgear' + (v === 'x' ? ' on' : '') + '" onclick="trGo(\'x\')">' + ic('gear') + '</button>' : '') + '</div>';
+    // fasi a gironi: 1ª fase, 2ª fase… (quelle non ancora create si vedono spente)
+    const phs = o.__nf > 1 && v !== 'b' ? '<div class="csl" role="tablist" aria-label="Fasi">' + Array.from({ length: o.__nf }, (_, i) => i < o.__n
+      ? '<button class="chip' + (i === o.__ph ? ' on' : '') + '" role="tab" aria-selected="' + (i === o.__ph) + '" onclick="trPh(' + i + ')">' + phName(i) + '</button>'
+      : '<button class="chip" disabled style="opacity:.45">' + phName(i) + '</button>').join('') + '</div>' : '';
     let body;
-    if (v === 'b') body = bracketView(o, mgr);
+    if (v === 'b') body = bracketView(L, mgr);
     else if (v === 'x') {
       const ko = fmtOf(o) === 'ko', gl = GL(o);
       const mineSel = hasGroups(o) ? '<div class="card"><b>La mia squadra nel torneo</b><label>Scegli</label><select onchange="trMine(this.value)"><option value="">Nessuna</option>' +
@@ -1018,12 +1164,15 @@
         '<p class="mu" style="white-space:normal">Le partite della tua squadra con torneo «' + E(o.name) + '» entrano da sole nelle classifiche.</p></div>' : '';
       body = '<div class="card"><h3>Modifica il torneo</h3><p class="mu" style="white-space:normal">' + E(fmtText(o)) + '</p><label for="tr-sn">Nome del torneo</label><input id="tr-sn" maxlength="80" value="' + E(o.name) + '">' +
         sizeFields(sizeOk(st().sz) || sizeOk(o.size) || teamSize(team()), o.half, 'trSetSz(this.dataset.n)', '', 'tr-shm') +
-        (fmtOf(o) === 'groups' ? '<label for="tr-sq">Squadre per girone che passano alla fase finale (0 = nessuna)</label><input id="tr-sq" type="number" min="0" max="16" inputmode="numeric" value="' + E(o.q || 0) + '">' : '') +
+        (fmtOf(o) === 'groups' ? '<label for="tr-snf">Fasi a gironi</label><select id="tr-snf">' + [1, 2, 3, 4].filter(n => n >= o.__n).map(n => '<option value="' + n + '"' + (n === o.__nf ? ' selected' : '') + '>' + (n === 1 ? 'Una sola fase' : n + ' fasi') + '</option>').join('') + '</select>' +
+          '<p class="mu" style="white-space:normal">Con più fasi, finita una fase prepari la successiva dalla Classifica: le squadre qualificate passano nei nuovi gironi.' + (o.__nf > 1 ? ' Qui sotto modifichi la ' + phName(o.__ph) + '.' : '') + '</p>' : '') +
+        (fmtOf(o) === 'groups' ? '<label for="tr-sq">' + (o.__nx ? 'Squadre per girone che passano alla ' + phName(o.__ph + 1) + ' (0 = tutte)' : 'Squadre per girone che passano alla fase finale (0 = nessuna)') + '</label><input id="tr-sq" type="number" min="0" max="16" inputmode="numeric" value="' + E(o.q || 0) + '">' : '') +
         (ko ? '<label for="tr-sT">Squadre (una per riga, in ordine di testa di serie)</label><textarea id="tr-sT" rows="8" style="width:100%">' + E((o.teams || []).join('\n')) + '</textarea>'
           : gl.map(g => '<label for="tr-s' + g + '">' + (gl.length > 1 ? 'Girone ' + g + ' (una squadra per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-s' + g + '" rows="6" style="width:100%">' + E(o.groups[g].join('\n')) + '</textarea>').join('')) +
         '<p class="mu" style="white-space:normal">Per correggere il nome di una squadra cambia la riga senza spostarla: i suoi risultati restano. Per aggiungere una squadra che si iscrive dopo, aggiungi una riga. Se togli righe, i risultati di quelle squadre vengono eliminati. Se cambi il nome del torneo, ricordati di usare lo stesso nome nelle partite della squadra.</p><p><button class="p" onclick="trSaveSettings()">Salva modifiche</button></p></div>' +
-        mineSel + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">Elimina il torneo</button></p></div>';
+        mineSel + (o.__ph > 0 && o.__ph === o.__n - 1 ? '<div class="card"><p style="margin:0"><button class="d" onclick="trDelPh()">Elimina la ' + phName(o.__ph) + '</button></p></div>' : '') +
+        '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">Elimina il torneo</button></p></div>';
     } else body = groupsView(o, mgr, v);
-    return back + (x ? '<h1 style="margin:4px 2px 12px">' + E(o.name) + '</h1>' : hd + comps) + tabs + body;
+    return back + (x ? '<h1 style="margin:4px 2px 12px">' + E(o.name) + '</h1>' : hd + comps) + tabs + phs + body;
   };
 })();
