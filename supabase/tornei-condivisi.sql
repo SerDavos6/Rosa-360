@@ -2,7 +2,7 @@
 -- Esegui tutto nel SQL Editor di Supabase. Si può rieseguire senza problemi.
 -- Un torneo condiviso sta in una tabella a parte (shared_tours). Nessuno la legge o la scrive direttamente:
 -- si passa solo dalle funzioni qui sotto, che controllano chi sei.
---  • vedere il torneo: chi fa parte di una delle squadre iscritte
+--  • vedere il torneo: chiunque abbia il codice, anche i tifosi dalla ricerca (solo nomi, loghi e risultati)
 --  • modificarlo, condividerlo, entrare o uscire: solo dirigenti o proprietario della propria squadra
 --    (e l'amministratore dell'app dal pannello, se esiste la tabella app_admins di pannello-admin.sql)
 --  • "links" collega un nome del torneo (es. «Culones KFC») alla squadra registrata nell'app: le partite registrate
@@ -51,7 +51,7 @@ declare r shared_tours;
 begin
   select * into r from shared_tours where id = upper(trim(p_id));
   if not found then return null; end if;
-  if not exists (select 1 from unnest(r.teams) t where public.stour_in(t)) then raise exception 'Non fai parte di questo torneo'; end if;
+  -- lettura aperta anche ai tifosi (come classifiche e risultati pubblici): solo nomi, loghi e risultati, niente dati personali
   return jsonb_build_object(
     'id', r.id, 'owner', r.owner_tid, 'data', r.data,
     'teams', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.data->>'name',
@@ -128,3 +128,4 @@ revoke all on function public.stour_mgr(text), public.stour_in(text), public.sto
   public.stour_find(text), public.stour_join(text, text, text), public.stour_save(text, text, jsonb), public.stour_leave(text, text) from public;
 grant execute on function public.stour_share(text, jsonb), public.stour_get(text), public.stour_find(text),
   public.stour_join(text, text, text), public.stour_save(text, text, jsonb), public.stour_leave(text, text) to authenticated;
+grant execute on function public.stour_get(text) to anon;
