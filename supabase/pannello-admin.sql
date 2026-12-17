@@ -1,4 +1,4 @@
--- Rosa 360 · Pannello amministratore (solo per te) · v4: profili, andamento, attività, loghi avversari, vedi come la squadra
+-- Rosa 360 · Pannello amministratore (solo per te) · v5: profili, andamento, attività, loghi avversari, vedi e modifica come la squadra
 -- 1) Sostituisci LA-TUA-EMAIL qui sotto con l'email con cui entri in Rosa 360.
 -- 2) Esegui tutto nel SQL Editor di Supabase. Si può rieseguire senza problemi.
 -- Chi non è nella tabella app_admins riceve solo un errore: non vede nulla.
@@ -166,6 +166,7 @@ begin
   end if;
   if coalesce(p_logo,'') !~ '^https://' then raise exception 'Logo non valido'; end if;
   perform set_config('rosa.silent', 'on', true);
+  perform set_config('rosa.admin', 'on', true);
   update docs set data = data || jsonb_build_object('oppLogo', p_logo)
    where collection = 'matches'
      and lower(trim(data->>'opp')) = lower(trim(p_opp))
@@ -193,6 +194,59 @@ end $$;
 
 revoke all on function public.admin_team_docs(text) from public, anon;
 grant execute on function public.admin_team_docs(text) to authenticated;
+
+-- I controlli del database sui dati delle squadre (carte, squadra, partite…) lasciano passare le correzioni del pannello.
+-- Vale per ogni controllo sulla tabella docs che blocca una modifica. Si può rieseguire.
+do $$
+declare f regproc; d text; skip text :=
+  E'\n  -- pannello amministratore: correzioni consentite\n'
+  || E'  if current_setting(''rosa.admin'', true) = ''on'' then if tg_op = ''DELETE'' then return old; end if; return new; end if;\n';
+begin
+  for f in select distinct t.tgfoid::regproc from pg_trigger t join pg_proc p on p.oid = t.tgfoid join pg_language l on l.oid = p.prolang
+           where t.tgrelid = 'public.docs'::regclass and not t.tgisinternal and l.lanname = 'plpgsql' loop
+    d := pg_get_functiondef(f);
+    if position('rosa.admin' in d) = 0 and d ~* 'raise\s+exception' then
+      d := regexp_replace(d, '(AS \$function\$.*?\mbegin\M)', '\1' || replace(skip, '\', '\\'));
+      execute d;
+      raise notice '% aggiornata', f;
+    end if;
+  end loop;
+end $$;
+
+-- Correzioni dal pannello sui dati di un'altra squadra (squadra, carte, partite, richieste).
+-- Scrive solo documenti di quella squadra, senza notifiche push.
+create or replace function public.admin_doc_write(p_tid text, p_c text, p_id text, p_op text, p_data jsonb default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare old jsonb;
+begin
+  if not exists (select 1 from public.app_admins where uid = auth.uid()) then
+    raise exception 'Non autorizzato';
+  end if;
+  if p_c not in ('teams','members','matches','requests') then raise exception 'Tipo di dato non consentito'; end if;
+  if p_op not in ('set','merge','delete') then raise exception 'Operazione non valida'; end if;
+  select data into old from docs where collection = p_c and id = p_id;
+  if p_c = 'teams' then
+    if p_id <> p_tid then raise exception 'Squadra diversa'; end if;
+  else
+    if old is not null and coalesce(old->>'tid','') <> p_tid then raise exception 'Documento di un''altra squadra'; end if;
+    if p_op = 'set' and coalesce(p_data->>'tid','') <> p_tid then raise exception 'Documento di un''altra squadra'; end if;
+    if p_op = 'merge' and p_data ? 'tid' and p_data->>'tid' <> p_tid then raise exception 'Documento di un''altra squadra'; end if;
+  end if;
+  perform set_config('rosa.silent', 'on', true);
+  perform set_config('rosa.admin', 'on', true);
+  if p_op = 'delete' then
+    delete from docs where collection = p_c and id = p_id;
+  elsif old is null then
+    insert into docs (collection, id, data) values (p_c, p_id, coalesce(p_data, '{}'::jsonb));
+  elsif p_op = 'set' then
+    update docs set data = coalesce(p_data, '{}'::jsonb) where collection = p_c and id = p_id;
+  else
+    update docs set data = data || coalesce(p_data, '{}'::jsonb) where collection = p_c and id = p_id;
+  end if;
+end $$;
+
+revoke all on function public.admin_doc_write(text,text,text,text,jsonb) from public, anon;
+grant execute on function public.admin_doc_write(text,text,text,text,jsonb) to authenticated;
 
 revoke all on function public.admin_check() from public, anon;
 revoke all on function public.admin_overview() from public, anon;
