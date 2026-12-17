@@ -786,6 +786,7 @@
     { const ge = [...document.querySelectorAll('.tr-sgn')]; if (ge.length) { const m = {}; ge.forEach(e => { const n = fnClean(e.value).slice(0, 30); if (n) m[e.dataset.g] = n; }); o.gn = m; } }
     { const fe = [...document.querySelectorAll('.tr-fn')]; if (fe.length) { const a = fe.map(e => fnClean(e.value)); if (a.some(Boolean)) o.fnames = a; else delete o.fnames; } }
     if (document.getElementById('tr-snf')) { const nf = Math.min(4, Math.max(o.__n || 1, +val('tr-snf') || 1)); if (nf > 1) o.nf = nf; else delete o.nf; if (o.__ph != null) o.__nx = o.__ph < nf - 1; }
+    if (fmtOf(o) === 'groups' && document.getElementById('tr-slg')) o.legs = +val('tr-slg') === 2 ? 2 : 1;   // vale per la fase che si sta modificando
     if (fmtOf(o) === 'groups' && document.getElementById('tr-sq')) { const mn = Math.min(...GL(o).map(g => o.groups[g].length)); o.q = Math.min(Math.max(0, num(val('tr-sq')) || 0), mn); }
     const before = (o.res || []).length;
     o.res = (o.res || []).map(r => ({ ...r, h: fix(r.h), a: fix(r.a) })).filter(r => has(r.h) && has(r.a));
@@ -1435,6 +1436,7 @@
         (fmtOf(o) === 'groups' ? '<label for="tr-snf">Fasi a gironi</label><select id="tr-snf">' + [1, 2, 3, 4].filter(n => n >= o.__n).map(n => '<option value="' + n + '"' + (n === o.__nf ? ' selected' : '') + '>' + (n === 1 ? 'Una sola fase' : n + ' fasi') + '</option>').join('') + '</select>' +
           '<p class="mu" style="white-space:normal">Con più fasi, finita una fase prepari la successiva dalla Classifica: le squadre qualificate passano nei nuovi gironi.' + (o.__nf > 1 ? ' Qui sotto modifichi ' + phLa(o, o.__ph) + '.' : '') + '</p>' +
           (o.__nf > 1 ? Array.from({ length: o.__nf }, (_, i) => '<label for="tr-fn' + i + '">Nome della ' + (i + 1) + 'ª fase (facoltativo)</label><input id="tr-fn' + i + '" class="tr-fn" maxlength="40" placeholder="' + (i + 1) + 'ª fase" value="' + E(phCus(i, o)) + '">').join('') : '') : '') +
+        (fmtOf(o) === 'groups' ? '<label for="tr-slg">Partite tra le squadre dello stesso girone' + (o.__nf > 1 ? ' (' + E(phName(o.__ph, o)) + ')' : '') + '</label><select id="tr-slg"><option value="1"' + (legsOf(o) === 1 ? ' selected' : '') + '>Solo andata</option><option value="2"' + (legsOf(o) === 2 ? ' selected' : '') + '>Andata e ritorno</option></select>' : '') +
         (fmtOf(o) === 'groups' ? '<label for="tr-sq">' + (o.__nx ? 'Squadre per girone che passano ' + phAlla(o, o.__ph + 1) + ' (0 = tutte)' : 'Squadre per girone che passano alla fase finale (0 = nessuna)') + '</label><input id="tr-sq" type="number" min="0" max="16" inputmode="numeric" value="' + E(o.q || 0) + '">' : '') +
         (ko ? '<label for="tr-sT">Squadre (una per riga, in ordine di testa di serie)</label><textarea id="tr-sT" rows="8" style="width:100%">' + E((o.teams || []).join('\n')) + '</textarea>'
           : gl.map(g => (gl.length > 1 ? '<label for="tr-sgn' + g + '">Nome del girone ' + g + ' (facoltativo)</label><input id="tr-sgn' + g + '" class="tr-sgn" data-g="' + g + '" maxlength="30" placeholder="Girone ' + g + '" value="' + E(gCus(o, g)) + '">' : '') +
