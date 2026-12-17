@@ -103,7 +103,37 @@
   function tourList() {
     const t = team(), out = []; if (!t) return out;
     if (isTour(t.tourn)) out.push(Object.assign({ id: 'legacy', fmt: 'memorial' }, clone(t.tourn)));
-    Object.keys(t.tourns || {}).forEach(id => { if (isTour(t.tourns[id])) out.push(Object.assign({}, clone(t.tourns[id]), { id })); });
+    Object.keys(t.tourns || {}).forEach(id => {
+      const s0 = t.tourns[id]; if (!isTour(s0)) return;
+      if (!s0.sh) return out.push(Object.assign({}, clone(s0), { id }));
+      // torneo condiviso: nella squadra c'è solo il collegamento, i dati arrivano dal database comune
+      shLoad(s0.sh);
+      const c = SH[s0.sh], d = c && c.data && c.data.name ? clone(c.data) : { name: s0.name, fmt: 'groups', groups: {}, res: [], ko: {}, loading: !(c && (c.gone || c.err)), gone: !!(c && c.gone), err: c && c.err };
+      const links = d.links || {}, me = Object.keys(links).find(k => links[k] === t.id) || '';
+      out.push(Object.assign(d, { id, sh: s0.sh, mine: me, size: d.size || s0.size }));
+    });
+    return out;
+  }
+  // ---------- tornei condivisi tra squadre (funzioni stour_* in supabase/tornei-condivisi.sql) ----------
+  const SH = {}, SHP = {};   // codice → { data, teams, matches, at }; caricamenti in corso
+  const rpc = (f, a) => (typeof sb !== 'undefined' ? sb.rpc(f, a) : Promise.resolve({ error: { message: 'non disponibile' } }));
+  const rpcErr = e => { const m = (e && e.message) || 'errore'; return /function .* does not exist|Could not find the function/i.test(m) ? 'manca la funzione nel database: esegui supabase/tornei-condivisi.sql' : m; };
+  function shLoad(code, force) {
+    const c = SH[code]; if (SHP[code] || (!force && c && Date.now() - c.at < 60000)) return;
+    SHP[code] = 1;
+    rpc('stour_get', { p_id: code }).then(r => {
+      delete SHP[code];
+      if (r.error) SH[code] = Object.assign(SH[code] || {}, { err: rpcErr(r.error), at: Date.now() });
+      else if (!r.data) SH[code] = { gone: true, at: Date.now() };
+      else SH[code] = { data: r.data.data || {}, teams: r.data.teams || [], matches: r.data.matches || [], owner: r.data.owner, at: Date.now() };
+      R();
+    }, () => { delete SHP[code]; });
+  }
+  // squadre registrate collegate a un nome del torneo: { nome: { id, name, logo } }
+  function shLinked(o) {
+    const c = o && o.sh && SH[o.sh], out = {}; if (!c || !c.data) return out;
+    const links = c.data.links || {};
+    Object.keys(links).forEach(n => { out[norm(n)] = (c.teams || []).find(t => t.id === links[n]) || { id: links[n] }; });
     return out;
   }
   // Tr() = il torneo intero; T() = la fase scelta (o quella in corso)
@@ -127,6 +157,19 @@
     const t = team(); if (!t) return;
     delete st().ed;   // qualsiasi salvataggio chiude la modifica in corso (gli indici dei risultati possono cambiare)
     const cl = clone(unview(o)), patch = {};
+    if (cl.sh) {                                   // torneo condiviso: si salva nel database comune
+      const code = cl.sh, data = clone(cl);
+      ['id', 'sh', 'mine', 'loading', 'gone', 'err'].forEach(k => delete data[k]);
+      const c = SH[code]; data.links = (c && c.data && c.data.links) || {};
+      if (c) c.data = data;
+      const s0 = (t.tourns || {})[cl.id] || {};
+      if (s0.name !== data.name || s0.size !== data.size || s0.half !== data.half) {
+        t.tourns = Object.assign({}, t.tourns, { [cl.id]: { sh: code, name: data.name, size: data.size, half: data.half } });
+        Promise.resolve(S.db.doc('teams/' + t.id).update({ tourns: t.tourns })).catch(() => {});
+      }
+      rpc('stour_save', { p_id: code, p_tid: t.id, p_data: data }).then(r => { if (r.error) { toast('Salvataggio non riuscito: ' + rpcErr(r.error)); shLoad(code, true); } });
+      return R();
+    }
     if (cl.id === 'legacy') { cl.id = newId(); st().id = cl.id; patch.tourn = null; t.tourn = null; }
     t.tourns = Object.assign({}, t.tourns || {}, { [cl.id]: cl }); patch.tourns = t.tourns;
     Promise.resolve(S.db.doc('teams/' + t.id).update(patch)).catch(e => toast('Salvataggio non riuscito: ' + ((e && (e.message || e.code)) || 'errore')));
@@ -138,19 +181,31 @@
   const pairKey = (o, r) => legsOf(o) === 2 ? norm(r.h) + '>' + norm(r.a) : [norm(r.h), norm(r.a)].sort().join('|');
   // Partite registrate nell'app che riguardano due squadre dello stesso girone (con lo stesso nome di torneo).
   // Dal dirigente/giocatori: quelle della propria squadra; dai tifosi (ricerca per torneo): quelle di tutte le squadre iscritte.
+  // da dove arrivano le partite registrate nell'app: la propria squadra; i tifosi tutte le squadre iscritte;
+  // nei tornei condivisi anche le squadre registrate collegate a un nome del torneo
+  function srcOf(o) {
+    const x = X();
+    if (x) return { x, list: x.matches || [], own: x.tid, all: true, nm: tid => { const t = (x.teams || []).find(q => q.id === tid); return t && t.name; } };
+    const c = o.sh && SH[o.sh];
+    if (c && c.matches) {
+      const links = (c.data && c.data.links) || {}, inv = {}; Object.keys(links).forEach(k => { inv[links[k]] = k; });
+      return { list: (S.matches || []).filter(m => m.tid === S.tid).concat(c.matches.filter(m => m.tid !== S.tid)), own: S.tid, all: true, nm: tid => inv[tid] || null };
+    }
+    return { list: S.matches || [], own: S.tid, all: false, nm: () => null };
+  }
   function appList(o) {
-    const x = X(), out = [], seen = new Set();
+    const src = srcOf(o), x = src.x, out = [], seen = new Set();
     if (!hasGroups(o)) return out;
     const gName = n => { for (const g of GL(o)) { const f = o.groups[g].find(y => nn(y) === nn(n)); if (f) return f; } return null; };
     const gOf = n => GL(o).find(g => o.groups[g].some(y => nn(y) === nn(n)));
     const nameOf = tid => {
-      if (tid === (x ? x.tid : S.tid) && o.mine) return o.mine;
-      if (!x) return null;
-      const t = (x.teams || []).find(q => q.id === tid);
-      return t && t.name ? gName(t.name) : null;
+      if (tid === src.own && o.mine) return o.mine;
+      if (!src.all) return null;
+      const n = src.nm(tid); return n ? gName(n) : null;
     };
-    ((x ? x.matches : S.matches) || []).forEach(m => {
-      if (!x && (m.tid !== S.tid || norm(m.tourn) !== norm(o.name))) return;
+    src.list.forEach(m => {
+      if (!src.all && m.tid !== S.tid) return;
+      if (!x && norm(m.tourn) !== norm(o.name)) return;
       if (m.ph && m.ph !== 'G') return;   // ottavi, quarti, finali…: non contano nella classifica del girone
       if (o.__n > 1 && m.tph != null && m.tph !== '') { if (+m.tph !== o.__ph) return; }   // fase scelta nella scheda della partita
       else if (o.__n > 1) {                // più fasi: ogni partita conta nella fase in cui è stata giocata
@@ -205,18 +260,17 @@
   // Partite registrate nell'app nelle fasi finali (ottavi, quarti, semifinali, finali…), da usare nel tabellone quando non c'è un risultato inserito a mano.
   // Dal dirigente/giocatori: quelle della propria squadra; dai tifosi: quelle di tutte le squadre iscritte.
   function koApp(o) {
-    const x = X(), out = [], seen = new Set(), names = allTeams(o);
+    const src = srcOf(o), out = [], seen = new Set(), names = allTeams(o);
     const find = n => names.find(y => nn(y) === nn(n)) || null;
     const gOf = n => GL(o).find(g => (o.groups[g] || []).some(y => nn(y) === nn(n)));
     const nameOf = tid => {
-      if (tid === (x ? x.tid : S.tid) && o.mine) return find(o.mine);
-      if (!x) return null;
-      const t = (x.teams || []).find(q => q.id === tid);
-      return t && t.name ? find(t.name) : null;
+      if (tid === src.own && o.mine) return find(o.mine);
+      if (!src.all) return null;
+      const n = src.nm(tid); return n ? find(n) : null;
     };
-    ((x ? x.matches : S.matches) || []).forEach(m => {
+    src.list.forEach(m => {
       if (!m.played) return;
-      if (!x && m.tid !== S.tid) return;
+      if (!src.all && m.tid !== S.tid) return;
       if (norm(m.tourn) !== norm(o.name)) return;
       if (m.ph === 'G') return;
       if (o.__lo && (m.date || '') < o.__lo) return;   // più fasi a gironi: il tabellone viene dopo l'ultima
@@ -339,7 +393,7 @@
   window.trOpen = () => { S.tab = 'trn'; S.tr = { v: 'g', id: null }; try { const a = trAuto(); if (a) Object.assign(S.tr, a); } catch (e) {} R(); };
   window.trBack = () => { S.tab = 'home'; R(); };
   window.trList = () => { const s = st(); s.id = null; s.v = 'g'; s.ph = null; s.imp = ''; R(); };
-  window.trPick = id => { const s = st(), o = tourList().find(q => q.id === id); if (!o) return; s.id = id; s.v = hasGroups(o) ? 'g' : 'b'; s.g = null; s.ph = null; s.nx = null; s.imp = ''; s.sz = 0; R(); };
+  window.trPick = id => { const s = st(), o = tourList().find(q => q.id === id); if (!o) return; if (o.sh) shLoad(o.sh, true); s.id = id; s.v = hasGroups(o) ? 'g' : 'b'; s.g = null; s.ph = null; s.nx = null; s.imp = ''; s.sz = 0; R(); };
   window.trPh = i => { const s = st(); s.ph = +i; s.g = null; s.gd = null; s.dn = null; s.nx = null; s.pv = null; s.imp = ''; if (s.v === 'b') s.v = 'g'; R(); };
   window.trNew = () => { const s = st(); s.v = 'new'; s.id = null; s.sw = s.sw || swDef(); R(); };
   const swDef = () => ({ fm: 'league', name: '', ng: 2, legs: 1, q: 0, nf: 1, tg: {}, list: '', size: teamSize(team()), half: '' });
@@ -375,7 +429,73 @@
     save(o);
     toast('Torneo creato', true);
   };
-  window.trMine = n => { const o = T(); if (!o) return; const c = clone(o); c.mine = n; save(c); };
+  window.trMine = n => {
+    const o = T(); if (!o) return;
+    if (o.sh) return shJoin(o.sh, n, 'Squadra collegata');   // torneo condiviso: la propria squadra è un collegamento nel database comune
+    const c = clone(o); c.mine = n; save(c);
+  };
+  // ---------- condividere, cercare, entrare, uscire ----------
+  function shJoin(code, name, msg, after) {
+    const t = team(); if (!t) return;
+    rpc('stour_join', { p_id: code, p_tid: t.id, p_name: name || '' }).then(r => {
+      if (r.error) return toast('Non riuscito: ' + rpcErr(r.error));
+      if (after) after();
+      toast(msg, true); shLoad(code, true);
+    });
+  }
+  window.trShare = () => {
+    const o = Tr(), t = team(); if (!o || !t || o.sh || o.id === 'legacy') return;
+    if (!o.mine) return toast('Prima scegli qual è la tua squadra nel torneo (qui sotto).');
+    ask({ title: 'Condividere il torneo?', msg: 'I dirigenti delle altre squadre potranno entrare in «' + E(o.name) + '», vedere e aggiornare gironi e risultati. Le partite che registrano con questo nome entrano da sole nelle classifiche.', ok: 'Condividi', fn: () => {
+      const data = clone(o); ['id', 'mine'].forEach(k => delete data[k]); data.links = { [o.mine]: t.id };
+      rpc('stour_share', { p_tid: t.id, p_data: data }).then(r => {
+        if (r.error || !r.data) return toast('Non riuscito: ' + rpcErr(r.error));
+        const code = String(r.data);
+        SH[code] = { data, teams: [{ id: t.id, name: t.name, logo: t.logo }], matches: [], at: 0 };
+        t.tourns = Object.assign({}, t.tourns, { [o.id]: { sh: code, name: o.name, size: o.size, half: o.half } });
+        Promise.resolve(S.db.doc('teams/' + t.id).update({ tourns: t.tourns })).catch(e => toast('Salvataggio non riuscito: ' + ((e && e.message) || 'errore')));
+        shLoad(code, true); toast('Torneo condiviso. Codice: ' + code, true); R();
+      });
+    } });
+  };
+  window.trFind = () => {
+    const q = val('tr-fq'), s = st(); if (q.length < 3) return toast('Scrivi almeno 3 lettere del nome del torneo, oppure il codice.');
+    s.fnd = { busy: true, q }; R();
+    rpc('stour_find', { p_q: q }).then(r => { s.fnd = r.error ? { q, err: rpcErr(r.error) } : { q, list: r.data || [] }; R(); });
+  };
+  window.trJoinPick = id => { const s = st(); s.jn = (s.fnd && (s.fnd.list || []).find(x => x.id === id)) || null; R(); };
+  window.trJoin = () => {
+    const s = st(), j = s.jn, t = team(); if (!j || !t) return;
+    if ((t.tourns && Object.values(t.tourns).some(x => x && x.sh === j.id))) return toast('La tua squadra è già in questo torneo.');
+    const name = val('tr-jn'), id = newId();
+    shJoin(j.id, name, 'Sei entrato nel torneo', () => {
+      t.tourns = Object.assign({}, t.tourns, { [id]: { sh: j.id, name: j.name } });
+      Promise.resolve(S.db.doc('teams/' + t.id).update({ tourns: t.tourns })).catch(() => {});
+      s.jn = null; s.fnd = null; s.id = id; s.v = 'g'; s.ph = null;
+    });
+  };
+  function joinCard() {
+    const s = st(), f = s.fnd, j = s.jn, t = team() || {};
+    if (j) {
+      const names = Object.values(j.groups || {}).flat(), links = j.links || {};
+      const guess = names.find(n => nn(n) === nn(t.name)) || names.find(n => nn(t.name).length >= 4 && (nn(n).includes(nn(t.name)) || nn(t.name).includes(nn(n)))) || '';
+      return '<div class="card"><h3>Entra in «' + E(j.name) + '»</h3><label for="tr-jn">Qual è la tua squadra nel torneo?</label><select id="tr-jn"><option value="">Non c’è ancora / scelgo dopo</option>' +
+        names.map(n => links[n] ? '<option disabled>' + E(n) + ' · già collegata</option>' : '<option' + (n === guess ? ' selected' : '') + '>' + E(n) + '</option>').join('') + '</select>' +
+        '<p class="mu" style="white-space:normal">La squadra scelta viene collegata alla tua: le tue partite registrate con il nome «' + E(j.name) + '» entreranno da sole nelle classifiche di tutti.</p>' +
+        '<p style="margin:10px 0 0"><button class="p" onclick="trJoin()">Entra nel torneo</button> <button class="s" onclick="trJoinPick(\'\')">Indietro</button></p></div>';
+    }
+    return '<div class="card"><h3>Entra in un torneo già creato</h3><p class="mu" style="white-space:normal">Se un’altra squadra ha già creato e condiviso il torneo, cercalo per nome o con il codice che ti hanno mandato.</p>' +
+      '<div class="row"><input id="tr-fq" maxlength="80" placeholder="Nome del torneo o codice" value="' + E((f && f.q) || '') + '"><button class="s" onclick="trFind()">Cerca</button></div>' +
+      (f ? (f.busy ? '<p class="mu">Cerco…</p>' : f.err ? '<p style="color:var(--dg);white-space:normal">' + E(f.err) + '</p>' : !f.list.length ? '<p class="mu">Nessun torneo condiviso con questo nome.</p>' :
+        f.list.map(x => '<div class="trk" style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><b>' + E(x.name) + '</b><br><span class="mu">' + x.nteams + (x.nteams === 1 ? ' squadra iscritta' : ' squadre iscritte') + '</span></span><button class="s" onclick="trJoinPick(\'' + E(x.id) + '\')">Entra</button></div>').join('')) : '') + '</div>';
+  }
+  function shareCard(o) {
+    if (o.id === 'legacy' || X()) return '';
+    if (!o.sh) return '<div class="card"><b>Condividi con le altre squadre</b><p class="mu" style="white-space:normal">Le altre squadre iscritte all’app potranno entrare in questo torneo, vederlo e aggiornarlo. Chi c’è già scritto a mano viene collegato alla sua squadra registrata, e le sue partite entrano da sole nelle classifiche.</p><p style="margin:0"><button class="s" onclick="trShare()">' + ic('plus') + ' Condividi il torneo</button></p></div>';
+    const c = SH[o.sh] || {}, lk = shLinked(o), reg = Object.keys((c.data && c.data.links) || {});
+    return '<div class="card"><b>Torneo condiviso</b><p class="mu" style="white-space:normal">Codice da mandare alle altre squadre: <b style="font-size:17px;letter-spacing:.08em;color:var(--tx)">' + E(o.sh) + '</b>. Lo trovano anche cercando il nome in «Nuovo torneo».</p>' +
+      '<p class="mu" style="white-space:normal;margin-bottom:0">Squadre registrate collegate (' + reg.length + '): ' + (reg.length ? reg.map(n => E(n) + (lk[norm(n)] && lk[norm(n)].name && nn(lk[norm(n)].name) !== nn(n) ? ' (' + E(lk[norm(n)].name) + ')' : '')).join(', ') : 'nessuna') + '.</p></div>';
+  }
   window.trAddRes = () => {
     const o = clone(T()), h = val('tr-h'), a = val('tr-a'), gh = num(val('tr-gh')), ga = num(val('tr-ga'));
     if (!h || !a || h === a) return toast('Scegli due squadre diverse.');
@@ -637,6 +757,12 @@
   window.trOv = (key, side, v) => { const o = clone(T()); o.ov = o.ov || {}; if (v) o.ov[key + ':' + side] = v; else delete o.ov[key + ':' + side]; save(o); };
   window.trDelete = () => {
     const o = T(), t = team(); if (!o || !t) return;
+    if (o.sh) return ask({ title: 'Uscire dal torneo condiviso?', msg: 'La tua squadra non vedrà più «' + E(o.name) + '». Per le altre squadre il torneo resta com’è.', ok: 'Esci', danger: 1, fn: () => {
+      rpc('stour_leave', { p_id: o.sh, p_tid: t.id }).then(r => { if (r.error) toast('Non riuscito: ' + rpcErr(r.error)); });
+      const nt = Object.assign({}, t.tourns || {}); delete nt[o.id]; t.tourns = nt;
+      Promise.resolve(S.db.doc('teams/' + t.id).update({ tourns: nt })).catch(e => toast('Non riuscito: ' + ((e && e.message) || 'errore')));
+      S.tr = { v: 'g', id: null }; R();
+    } });
     ask({ title: 'Eliminare il torneo?', msg: '«' + E(o.name) + '» e tutti i risultati inseriti spariscono. Le partite della squadra non vengono toccate.', ok: 'Elimina', danger: 1, fn: () => {
       const patch = {};
       if (o.id === 'legacy') { t.tourn = null; patch.tourn = null; }
@@ -698,9 +824,9 @@
   // zona di arrivo in classifica: Memorial 1ª–4ª Gold-Silver, 5ª–8ª Bronze-Copper; negli altri tornei le qualificate
   const zone = (o, i) => fmtOf(o) === 'memorial' ? (i < 4 ? ' z1' : i < 8 ? ' z2' : '') : (qOf(o) && i < qOf(o) ? ' z1' : '');
   const stRows = (o, g, full) => {
-    const rows = standings(o, g), cut = fmtOf(o) === 'memorial' ? 4 : qOf(o);
+    const rows = standings(o, g), cut = fmtOf(o) === 'memorial' ? 4 : qOf(o), lk = shLinked(o);
     return '<table class="trt"><thead><tr><th>#</th><th class="l">Squadra</th><th>G</th><th>V</th><th>N</th><th>P</th>' + (full ? '<th class="w x">GF</th><th class="w x">GS</th>' : '') + '<th class="w">DR</th><th class="w">Pt</th></tr></thead><tbody>' +
-      rows.map((r, i) => '<tr class="' + (norm(r.n) === norm(o.mine) ? 'me' : '') + (cut && i === cut - 1 && i < rows.length - 1 ? ' cut' : '') + '"><td><span class="tz' + zone(o, i) + '">' + (i + 1) + '</span></td><td class="l">' + E(r.n) + '</td><td>' + r.g + '</td><td>' + r.v + '</td><td>' + r.p + '</td><td>' + r.s + '</td>' +
+      rows.map((r, i) => '<tr class="' + (norm(r.n) === norm(o.mine) ? 'me' : '') + (cut && i === cut - 1 && i < rows.length - 1 ? ' cut' : '') + '"><td><span class="tz' + zone(o, i) + '">' + (i + 1) + '</span></td><td class="l">' + E(r.n) + (lk[norm(r.n)] ? ' <span title="Squadra registrata nell’app" style="color:var(--acf)">●</span>' : '') + '</td><td>' + r.g + '</td><td>' + r.v + '</td><td>' + r.p + '</td><td>' + r.s + '</td>' +
         (full ? '<td class="x">' + r.gf + '</td><td class="x">' + r.ga + '</td>' : '') + '<td>' + (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga) + '</td><td><b>' + r.pt + '</b></td></tr>').join('') + '</tbody></table>';
   };
 
@@ -891,7 +1017,7 @@
       }
       for (let i = 0; i < ng; i++) body += ta(LET[i], ng === 1 ? 'Squadre (una per riga)' : 'Girone ' + LET[i] + ' (una squadra per riga)');
     }
-    return '<div class="card"><h3>Nuovo torneo</h3><div class="csl">' + chip('league', 'Campionato') + chip('groups', 'Più gironi') + chip('ko', 'Eliminazione diretta') + chip('memorial', 'Memorial') + '</div>' +
+    return joinCard() + '<div class="card"><h3>Nuovo torneo</h3><div class="csl">' + chip('league', 'Campionato') + chip('groups', 'Più gironi') + chip('ko', 'Eliminazione diretta') + chip('memorial', 'Memorial') + '</div>' +
       '<p class="mu" style="white-space:normal">' + desc + '</p>' +
       '<label for="tr-name">Nome del torneo</label><input id="tr-name" maxlength="80" placeholder="es. Campionato CSI 2026/27" value="' + E(w.name || '') + '" oninput="trSw(\'name\',this.value)">' +
       sizeFields(sizeOk(w.size) || teamSize(team()), w.half, 'trSwSz(this.dataset.n)', 'trSw(\'half\',this.value)', 'tr-hm') +
@@ -982,7 +1108,7 @@
     const chips = multi ? '<div class="csl">' + gl.map(x => '<button class="chip' + (x === g ? ' on' : '') + '" onclick="trGo(null,\'' + x + '\')">' + E(gL(o, x)) + '</button>').join('') + '</div>' : '';
     const nxt = o.__nx ? phAlla(o, o.__ph + 1) : 'alla fase finale', goOn = hasKo(o) || o.__nx;
     const cut = fmtOf(o) === 'memorial' ? 'Le prime 4 vanno agli ottavi Gold-Silver, dalla 5ª all’8ª agli ottavi Bronze-Copper. ' : (qOf(o) ? 'Le prime ' + qOf(o) + ' passano ' + nxt + '. ' : '');
-    const tbl = '<div class="card" style="padding:6px 10px;overflow-x:auto">' + stRows(o, g, true) + '</div><p class="mu" style="white-space:normal">' + cut + 'A parità di punti: differenza reti, poi gol fatti. ' +
+    const tbl = '<div class="card" style="padding:6px 10px;overflow-x:auto">' + stRows(o, g, true) + '</div><p class="mu" style="white-space:normal">' + (o.sh && Object.keys(shLinked(o)).length ? '<span style="color:var(--acf)">●</span> = squadra registrata nell’app, le sue partite entrano da sole. ' : '') + cut + 'A parità di punti: differenza reti, poi gol fatti. ' +
       (o.__nx ? (done ? 'Girone concluso.' : '') : hasKo(o) ? (done ? 'Girone concluso.' : 'Il tabellone usa questo girone solo quando tutte le partite sono inserite' + (mgr ? ', oppure se lo segni come concluso.' : '.')) : '') + '</p>';
     const force = mgr && goOn ? '<p><button class="s" onclick="trForce(\'' + g + '\')">' + ((o.force && o.force[g]) ? 'Riapri il girone' : 'Segna il girone come concluso') + '</button></p>' : '';
     const mine = mgr && !o.mine ? '<div class="card"><b>Qual è la tua squadra?</b><p class="mu" style="white-space:normal">Scegliila: le tue partite registrate nell’app con il nome «' + E(o.name) + '» entreranno da sole nelle classifiche.</p><select onchange="trMine(this.value)"><option value="">Scegli…</option>' +
@@ -1168,6 +1294,9 @@
     const comps = x ? '' : '<div class="tcps">' + list.map(o => compCard(o, o.id === s.id)).join('') + (mgr ? '<button class="tcp add" onclick="trNew()">' + ic('plus') + '<b>Nuovo</b></button>' : '') + '</div>';
     const o = T(), root = Tr();
     if (!o) return back + '<div class="card mu">Torneo non disponibile.</div>';
+    if (o.sh && !hasGroups(o) && fmtOf(o) !== 'ko') return back + hd + comps + '<div class="card mu" style="white-space:normal">' +
+      (o.loading ? 'Carico il torneo condiviso…' : o.gone ? 'Questo torneo condiviso non esiste più.' : 'Non riesco ad aprire il torneo condiviso: ' + E(o.err || 'errore') + '.') + '</div>' +
+      (mgr && !o.loading ? '<p><button class="d" onclick="trDelete()">Togli dalla mia squadra</button></p>' : '');
     const L = lastV(root), koOn = hasKo(L);   // il tabellone viene dopo l'ultima fase a gironi
     let v = s.v === 'x' ? 'x' : s.v === 'b' ? 'b' : s.v === 'p' ? 'p' : 'g';
     if (v === 'p' && !hasGroups(o)) v = 'b';
@@ -1198,7 +1327,7 @@
             '<label for="tr-s' + g + '">' + (gl.length > 1 ? 'Squadre del girone ' + g + ' (una per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-s' + g + '" rows="6" style="width:100%">' + E(o.groups[g].join('\n')) + '</textarea>').join('')) +
         '<p class="mu" style="white-space:normal">Per correggere il nome di una squadra cambia la riga senza spostarla: i suoi risultati restano. Per aggiungere una squadra che si iscrive dopo, aggiungi una riga. Se togli righe, i risultati di quelle squadre vengono eliminati. Se cambi il nome del torneo, ricordati di usare lo stesso nome nelle partite della squadra.</p><p><button class="p" onclick="trSaveSettings()">Salva modifiche</button></p></div>' +
         mineSel + (o.__ph > 0 && o.__ph === o.__n - 1 ? '<div class="card"><p style="margin:0"><button class="d" onclick="trDelPh()">Elimina ' + phLa(o, o.__ph) + '</button></p></div>' : '') +
-        '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">Elimina il torneo</button></p></div>';
+        shareCard(o) + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">' + (o.sh ? 'Esci dal torneo condiviso' : 'Elimina il torneo') + '</button></p></div>';
     } else body = groupsView(o, mgr, v);
     return back + (x ? '<h1 style="margin:4px 2px 12px">' + E(o.name) + '</h1>' : hd + comps) + tabs + phs + body;
   };
