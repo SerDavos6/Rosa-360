@@ -543,6 +543,35 @@
     const o = Tr(), t = team(); if (!o || !t || o.sh || o.id === 'legacy') return;
     shareNow(o, t, false);
   };
+  // Torneo condiviso: i risultati scritti a mano della mia squadra (di prima che si registrasse) diventano sue partite,
+  // così compaiono tra le partite passate della Home. Solo quelli che non ci sono già (stessa fase e stesso avversario).
+  // La data non è nel risultato: si usa l'inizio della fase (o il giorno prima della fase dopo); si corregge dalla scheda.
+  const IMPD = new Set();
+  function importMine(root) {
+    const t = team(); if (!t || X() || !root.sh || !root.mine || IMPD.has(root.sh) || !SH[root.sh] || !SH[root.sh].data) return;
+    IMPD.add(root.sh);
+    const n = 1 + (root.fasi || []).length, me = nn(root.mine), today = new Date().toISOString().slice(0, 10), src = srcOf(phView(root, 0));
+    const mine = (S.matches || []).filter(m => m.tid === t.id && norm(m.tourn) === norm(root.name) && grpM(m));
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const v = phView(root, i);
+      const phOf = m => { const f = tphOf(m); return f != null ? f : (n > 1 ? autoPhase(v, src, m) : 0); };
+      const have = {}; mine.forEach(m => { if (phOf(m) === i) have[nn(m.opp)] = (have[nn(m.opp)] || 0) + 1; });
+      const pair = pairer(v, src);
+      const used = {}; mine.forEach(m => { if (phOf(m) === i) { const p = pair(m); if (p) used[nn(p.a)] = (used[nn(p.a)] || 0) + 1; } });
+      const d0 = v.__lo || (v.__hi ? new Date(new Date(v.__hi).getTime() - 864e5).toISOString().slice(0, 10) : today);
+      (v.res || []).forEach(r => {
+        const home = nn(r.h) === me, away = nn(r.a) === me; if (!home && !away) return;
+        const opp = home ? r.a : r.h, k = nn(opp);
+        if ((used[k] || 0) > 0 || (have[k] || 0) > 0) { if (used[k]) used[k]--; else have[k]--; return; }
+        out.push({ tid: t.id, opp, tourn: root.name, played: true, gf: home ? +r.gh : +r.ga, ga: home ? +r.ga : +r.gh, date: r.date || d0, time: '', location: '', field: '',
+          ph: r.dn ? 'G' : '', dn: r.dn ? +r.dn : 0, phx: '', tph: n > 1 ? i : '', inh: false, size: '', oppLogo: '', present: [], stats: {}, fromTour: true });
+      });
+    }
+    if (!out.length) return;
+    Promise.all(out.map(m => Promise.resolve(S.db.doc('matches/' + newId() + newId()).set(m)).catch(() => null)))
+      .then(() => toast(out.length + (out.length === 1 ? ' risultato del torneo aggiunto' : ' risultati del torneo aggiunti') + ' alle partite della squadra', true));
+  }
   // Ogni torneo è condiviso da solo (Manu, 17 dic 2026): chi ha i poteri apre la scheda Torneo e quelli non ancora condivisi
   // passano nel database comune. Un tentativo per torneo a sessione; se la funzione nel database manca, resta com'è.
   const AUTOSH = new Set();
@@ -1436,7 +1465,7 @@
         s.id = list[0].id; s.v = hasGroups(list[0]) ? 'g' : 'b';
       }
     }
-    if (!x && mgr) autoShare(list);
+    if (!x && mgr) { autoShare(list); list.forEach(q => { try { importMine(q); } catch (e) { console.error(e); } }); }
     const comps = x ? '' : '<div class="tcps">' + list.map(o => compCard(o, o.id === s.id)).join('') + (mgr ? '<button class="tcp add" onclick="trNew()">' + ic('plus') + '<b>Nuovo</b></button>' : '') + '</div>';
     const o = T(), root = Tr();
     if (!o) return back + '<div class="card mu">Torneo non disponibile.</div>';
