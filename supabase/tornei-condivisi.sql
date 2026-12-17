@@ -71,9 +71,9 @@ returns jsonb language sql stable security definer set search_path = public as $
            'links', coalesce(s.data->'links', '{}'::jsonb), 'nteams', cardinality(s.teams))
            order by s.updated_at desc), '[]'::jsonb)
   from (select * from shared_tours
-         where auth.uid() is not null and length(trim(coalesce(p_q, ''))) >= 3
-           and (id = upper(trim(p_q)) or (data->>'name') ilike '%' || trim(p_q) || '%')
-         order by updated_at desc limit 20) s;
+         where auth.uid() is not null
+           and (trim(coalesce(p_q, '')) = '' or id = upper(trim(p_q)) or (data->>'name') ilike '%' || trim(p_q) || '%')
+         order by updated_at desc limit 100) s;   -- senza testo: tutti i tornei già creati (i più recenti)
 $$;
 
 -- entra nel torneo con la tua squadra e (se indicato) collegala al suo nome nel torneo.
