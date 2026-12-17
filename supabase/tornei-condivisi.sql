@@ -129,3 +129,26 @@ revoke all on function public.stour_mgr(text), public.stour_in(text), public.sto
 grant execute on function public.stour_share(text, jsonb), public.stour_get(text), public.stour_find(text),
   public.stour_join(text, text, text), public.stour_save(text, text, jsonb), public.stour_leave(text, text) to authenticated;
 grant execute on function public.stour_get(text) to anon;
+
+-- elenco dei tornei per la ricerca dei tifosi: nome e numero di squadre iscritte all'app che lo hanno (tutti, anche quelli non condivisi)
+create or replace function public.fan_tours()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('name', n, 'nteams', c) order by lower(n)), '[]'::jsonb)
+  from (
+    select min(name) as n, count(distinct tid) as c
+    from (
+      select trim(e.value->>'name') as name, d.id as tid
+        from docs d, jsonb_each(case when jsonb_typeof(d.data->'tourns') = 'object' then d.data->'tourns' else '{}'::jsonb end) e
+       where d.collection = 'teams'
+      union all
+      select trim(d.data->'tourn'->>'name'), d.id from docs d
+       where d.collection = 'teams' and jsonb_typeof(d.data->'tourn') = 'object'
+      union all
+      select trim(s.data->>'name'), t.tid from shared_tours s, unnest(s.teams) as t(tid)
+    ) x
+    where coalesce(name, '') <> ''
+    group by lower(name)
+  ) y;
+$$;
+revoke all on function public.fan_tours() from public;
+grant execute on function public.fan_tours() to anon, authenticated;

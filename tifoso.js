@@ -132,6 +132,14 @@ function loadAll(){
   rpc("fan_teams",{}).then(d=>{F.all=(Array.isArray(d)?d:[]).filter(t=>t&&ID(t.id)&&t.name);allT=Date.now()})
     .catch(()=>{if(!F.all)F.all=null})
     .finally(()=>{allBusy=false;upd()})}
+// Elenco dei tornei (funzione fan_tours in supabase/tornei-condivisi.sql): nome e numero di squadre; senza funzione resta nascosto.
+let allTo=0,toBusy=false;
+function loadTours(){
+  if(toBusy||(F.tours&&Date.now()-allTo<300000))return;toBusy=true;
+  rpc("fan_tours",{}).then(d=>{F.tours=(Array.isArray(d)?d:[]).filter(t=>t&&t.name);allTo=Date.now()})
+    .catch(()=>{if(!F.tours)F.tours=null})
+    .finally(()=>{toBusy=false;upd()})}
+const tourCard=r=>`<div class="card tcard" data-n="${esc(r.name)}" onclick="fanTourName(this.dataset.n)"><div class="crest">${ic("trophy")}</div><div class="mid"><b class="hd" style="font-size:20px">${esc(r.name)}</b><div class="mu">${r.nteams?r.nteams+(r.nteams==1?" squadra":" squadre")+" nell’app":"Torneo"}</div></div>${ic("chev")}</div>`;
 const fold=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
 const allMatch=q=>{const k=fold(q);return F.all?F.all.filter(t=>fold(t.name).includes(k)):[]};
 
@@ -159,7 +167,9 @@ function bodyHtml(){
     const rh=rc.length?`<div class="row" style="align-items:center"><h2 style="flex:1">Ricerche recenti</h2><button class="s" onclick="fanClearRecent()">Cancella</button></div>${rc.map(rcard).join("")}`:"";
     const fh=fv.length?`<h2>Le tue squadre preferite</h2>${fv.map(t=>tcard(t,true)).join("")}`:"";
     const ah=F.all&&F.all.length?`<h2>Squadre iscritte <span class="mu" style="font-weight:600">${F.all.length}</span></h2>${F.all.map(t=>tcard(t,false)).join("")}`:F.all===undefined?`<p class="mu">Carico le squadre…</p>`:"";
-    return (rh+fh||`<div class="card mu" style="white-space:normal">Nessuna squadra preferita per ora. Cerca una squadra qui sopra e tocca la stella ${ic("star")} per ritrovarla qui, con la prossima partita e la diretta.</div>`)+ah}
+    loadTours();
+    const th=F.tours&&F.tours.length?`<h2>Tornei <span class="mu" style="font-weight:600">${F.tours.length}</span></h2>${F.tours.map(tourCard).join("")}`:"";
+    return (rh+fh||`<div class="card mu" style="white-space:normal">Nessuna squadra preferita per ora. Cerca una squadra qui sopra e tocca la stella ${ic("star")} per ritrovarla qui, con la prossima partita e la diretta.</div>`)+ah+th}
   const loc=allMatch(q);
   if(F.loading&&!F.res&&!loc.length)return `<p class="mu">Cerco…</p>`;
   const r0=F.res||{teams:[],tours:[]},seen=new Set(loc.map(t=>t.id));
@@ -193,7 +203,7 @@ function oggiHtml(){
     body=`<p class="mu" style="white-space:normal">Oggi nessuna partita per le tue squadre.</p>`+(nx.length?`<h2>Prossime</h2>${nx.map(x=>row(x,`<span class="mu" style="white-space:nowrap">${esc(dt(x.date).f.slice(0,6))}</span>`)).join("")}`:"")}
   return `<h1 style="margin:0">Oggi</h1><p class="mu" style="margin:2px 0 12px">${esc(n.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"}))}</p>${strip}${body}`}
 function cercaHtml(){
-  loadAll();
+  loadAll();loadTours();
   const top=S.browse?`<button class="s" onclick="fanLeave()">${XI} Chiudi</button>`:F.uid?"":'<button class="s" onclick="fanExit()">Accedi</button>';
   return `<div class="row"><h1 style="flex:1">${ic("search")} Cerca</h1>${top}</div>
   <div class="sbx">${SRCH}<input id="fq" type="search" enterkeyhint="search" placeholder="Nome di una squadra o di un torneo" aria-label="Cerca squadre e tornei" autocomplete="off" value="${esc(F.q)}" oninput="fanSearch(this.value)"></div>
