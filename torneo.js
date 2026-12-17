@@ -786,6 +786,7 @@
     { const ge = [...document.querySelectorAll('.tr-sgn')]; if (ge.length) { const m = {}; ge.forEach(e => { const n = fnClean(e.value).slice(0, 30); if (n) m[e.dataset.g] = n; }); o.gn = m; } }
     { const fe = [...document.querySelectorAll('.tr-fn')]; if (fe.length) { const a = fe.map(e => fnClean(e.value)); if (a.some(Boolean)) o.fnames = a; else delete o.fnames; } }
     if (document.getElementById('tr-snf')) { const nf = Math.min(4, Math.max(o.__n || 1, +val('tr-snf') || 1)); if (nf > 1) o.nf = nf; else delete o.nf; if (o.__ph != null) o.__nx = o.__ph < nf - 1; }
+    if (fmtOf(o) === 'groups' && document.getElementById('tr-slg')) o.legs = +val('tr-slg') === 2 ? 2 : 1;   // vale per la fase che si sta modificando
     if (fmtOf(o) === 'groups' && document.getElementById('tr-sq')) { const mn = Math.min(...GL(o).map(g => o.groups[g].length)); o.q = Math.min(Math.max(0, num(val('tr-sq')) || 0), mn); }
     const before = (o.res || []).length;
     o.res = (o.res || []).map(r => ({ ...r, h: fix(r.h), a: fix(r.a) })).filter(r => has(r.h) && has(r.a));
@@ -898,17 +899,35 @@
     '.tseg{margin-bottom:12px}.tseg .tgear{flex:0 0 46px}.tseg .tgear .ic{width:18px;height:18px}' +
     '.trt .tz{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font-weight:700;font-size:12px}' +
     '.trt th:first-child{width:30px}.trt td.l,.trt th.l{padding-left:10px}'+
-    '.tz.z1{background:#c9a227;color:#14171f}.tz.z2{background:#a0643c;color:#fff}' +
+    '.tz.z1{background:#c9a227;color:#14171f}.tz.z2{background:#a0643c;color:#fff}.tz.z3{background:#3b82c4;color:#fff}.tz.z4{background:#7c5cc4;color:#fff}' +
     '.tzl{display:flex;flex-wrap:wrap;gap:6px 14px;margin:2px 4px 10px;font-size:12px;color:var(--mu)}.tzl span{display:flex;align-items:center;gap:6px}.tzl .tz{display:inline-block;width:10px;height:10px;border-radius:3px}' +
     '.tqui{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--ac2,rgba(11,122,67,.12));margin:8px 0 4px;white-space:normal}.tqui .ic{flex:none;color:var(--acf)}';
   document.head.appendChild(css);
 
   // zona di arrivo in classifica: Memorial 1ª–4ª Gold-Silver, 5ª–8ª Bronze-Copper; negli altri tornei le qualificate
-  const zone = (o, i) => fmtOf(o) === 'memorial' ? (i < 4 ? ' z1' : i < 8 ? ' z2' : '') : (qOf(o) && i < qOf(o) ? ' z1' : '');
+  // Più fasi a gironi: colore del girone della fase dopo in cui va ogni squadra (se la fase dopo c'è già, i gironi veri;
+  // se no, con tutte che passano, la previsione «per classifica»: prima metà delle posizioni nel girone A, il resto nel B)
+  function nxZones(o) {
+    if (o.__ph == null || !o.__nx || !o.__root) return null;
+    const nx = (o.__root.fasi || [])[o.__ph];
+    if (nx && nx.groups) {
+      const v = phView(o.__root, o.__ph + 1), gl = GLn(v), by = {};
+      if (gl.length < 2) return null;
+      gl.forEach((g, k) => v.groups[g].forEach(n => { by[nn(n)] = ' z' + Math.min(4, k + 1); }));
+      return { by, leg: gl.slice(0, 4).map((g, k) => ({ z: ' z' + (k + 1), t: (gCus(v, g) || 'Girone ' + g) + ' ' + phNella(o, o.__ph + 1).replace(/^nella /, 'della ').replace(/^in /, 'di ') })) };
+    }
+    if (qOf(o)) return null;
+    const max = Math.max(0, ...GLn(o).map(g => o.groups[g].length)), per = Math.ceil(max / 2);
+    if (max < 2) return null;
+    return { pos: per, leg: [{ z: ' z1', t: 'Dalla 1ª alla ' + per + 'ª: girone A ' + phNella(o, o.__ph + 1).replace(/^nella /, 'della ').replace(/^in /, 'di ') }, { z: ' z2', t: 'Dalla ' + (per + 1) + 'ª in giù: girone B' }] };
+  }
+  const zone = (o, i, n, nz) => fmtOf(o) === 'memorial' ? (i < 4 ? ' z1' : i < 8 ? ' z2' : '')
+    : nz ? (nz.by ? (nz.by[nn(n)] || '') : (i < nz.pos ? ' z1' : ' z2'))
+    : (qOf(o) && i < qOf(o) ? ' z1' : '');
   const stRows = (o, g, full) => {
-    const rows = standings(o, g), cut = fmtOf(o) === 'memorial' ? 4 : qOf(o), lk = shLinked(o);
+    const rows = standings(o, g), nz = nxZones(o), cut = fmtOf(o) === 'memorial' ? 4 : nz && nz.pos ? nz.pos : qOf(o), lk = shLinked(o);
     return '<table class="trt"><thead><tr><th>#</th><th class="l">Squadra</th><th>G</th><th>V</th><th>N</th><th>P</th>' + (full ? '<th class="w x">GF</th><th class="w x">GS</th>' : '') + '<th class="w">DR</th><th class="w">Pt</th></tr></thead><tbody>' +
-      rows.map((r, i) => '<tr class="' + (norm(r.n) === norm(o.mine) ? 'me' : '') + (cut && i === cut - 1 && i < rows.length - 1 ? ' cut' : '') + '"><td><span class="tz' + zone(o, i) + '">' + (i + 1) + '</span></td><td class="l">' + E(r.n) + (lk[norm(r.n)] ? ' <span title="Squadra registrata nell’app" style="color:var(--acf)">●</span>' : '') + '</td><td>' + r.g + '</td><td>' + r.v + '</td><td>' + r.p + '</td><td>' + r.s + '</td>' +
+      rows.map((r, i) => '<tr class="' + (norm(r.n) === norm(o.mine) ? 'me' : '') + (cut && i === cut - 1 && i < rows.length - 1 ? ' cut' : '') + '"><td><span class="tz' + zone(o, i, r.n, nz) + '">' + (i + 1) + '</span></td><td class="l">' + E(r.n) + (lk[norm(r.n)] ? ' <span title="Squadra registrata nell’app" style="color:var(--acf)">●</span>' : '') + '</td><td>' + r.g + '</td><td>' + r.v + '</td><td>' + r.p + '</td><td>' + r.s + '</td>' +
         (full ? '<td class="x">' + r.gf + '</td><td class="x">' + r.ga + '</td>' : '') + '<td>' + (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga) + '</td><td><b>' + r.pt + '</b></td></tr>').join('') + '</tbody></table>';
   };
 
@@ -1238,7 +1257,8 @@
     const lstBody = shown.map(dayBlock).join('');
     const lst = list.length ? '<h2>Risultati inseriti (' + list.length + ')</h2>' + dchips + '<div class="card">' + lstBody + '</div>' : '';
     const imp = mgr ? pasteCard(o) : '';
-    const legend = fmtOf(o) === 'memorial' ? '<div class="tzl"><span><i class="tz z1"></i>1ª–4ª: ottavi Gold-Silver</span><span><i class="tz z2"></i>5ª–8ª: ottavi Bronze-Copper</span></div>'
+    const nxZ = nxZones(o), legend = fmtOf(o) === 'memorial' ? '<div class="tzl"><span><i class="tz z1"></i>1ª–4ª: ottavi Gold-Silver</span><span><i class="tz z2"></i>5ª–8ª: ottavi Bronze-Copper</span></div>'
+      : nxZ ? '<div class="tzl">' + nxZ.leg.map(l => '<span><i class="tz' + l.z + '"></i>' + E(l.t) + '</span>').join('') + '</div>'
       : (qOf(o) && goOn ? '<div class="tzl"><span><i class="tz z1"></i>Qualificate ' + nxt + '</span></div>' : '');
     if (part === 'p') return chips + (mgr ? lostCard(o) + dayCard(o, g, multi) + imp : '') + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form;
     // legenda delle zone subito sotto la tabella, prima delle note
@@ -1416,6 +1436,7 @@
         (fmtOf(o) === 'groups' ? '<label for="tr-snf">Fasi a gironi</label><select id="tr-snf">' + [1, 2, 3, 4].filter(n => n >= o.__n).map(n => '<option value="' + n + '"' + (n === o.__nf ? ' selected' : '') + '>' + (n === 1 ? 'Una sola fase' : n + ' fasi') + '</option>').join('') + '</select>' +
           '<p class="mu" style="white-space:normal">Con più fasi, finita una fase prepari la successiva dalla Classifica: le squadre qualificate passano nei nuovi gironi.' + (o.__nf > 1 ? ' Qui sotto modifichi ' + phLa(o, o.__ph) + '.' : '') + '</p>' +
           (o.__nf > 1 ? Array.from({ length: o.__nf }, (_, i) => '<label for="tr-fn' + i + '">Nome della ' + (i + 1) + 'ª fase (facoltativo)</label><input id="tr-fn' + i + '" class="tr-fn" maxlength="40" placeholder="' + (i + 1) + 'ª fase" value="' + E(phCus(i, o)) + '">').join('') : '') : '') +
+        (fmtOf(o) === 'groups' ? '<label for="tr-slg">Partite tra le squadre dello stesso girone' + (o.__nf > 1 ? ' (' + E(phName(o.__ph, o)) + ')' : '') + '</label><select id="tr-slg"><option value="1"' + (legsOf(o) === 1 ? ' selected' : '') + '>Solo andata</option><option value="2"' + (legsOf(o) === 2 ? ' selected' : '') + '>Andata e ritorno</option></select>' : '') +
         (fmtOf(o) === 'groups' ? '<label for="tr-sq">' + (o.__nx ? 'Squadre per girone che passano ' + phAlla(o, o.__ph + 1) + ' (0 = tutte)' : 'Squadre per girone che passano alla fase finale (0 = nessuna)') + '</label><input id="tr-sq" type="number" min="0" max="16" inputmode="numeric" value="' + E(o.q || 0) + '">' : '') +
         (ko ? '<label for="tr-sT">Squadre (una per riga, in ordine di testa di serie)</label><textarea id="tr-sT" rows="8" style="width:100%">' + E((o.teams || []).join('\n')) + '</textarea>'
           : gl.map(g => (gl.length > 1 ? '<label for="tr-sgn' + g + '">Nome del girone ' + g + ' (facoltativo)</label><input id="tr-sgn' + g + '" class="tr-sgn" data-g="' + g + '" maxlength="30" placeholder="Girone ' + g + '" value="' + E(gCus(o, g)) + '">' : '') +
