@@ -4,6 +4,7 @@
 -- si passa solo dalle funzioni qui sotto, che controllano chi sei.
 --  • vedere il torneo: chi fa parte di una delle squadre iscritte
 --  • modificarlo, condividerlo, entrare o uscire: solo dirigenti o proprietario della propria squadra
+--    (e l'amministratore dell'app dal pannello, se esiste la tabella app_admins di pannello-admin.sql)
 --  • "links" collega un nome del torneo (es. «Culones KFC») alla squadra registrata nell'app: le partite registrate
 --    da quella squadra con il nome del torneo entrano da sole nelle classifiche di tutti.
 
@@ -19,7 +20,8 @@ alter table public.shared_tours enable row level security;   -- nessuna policy: 
 -- sei dirigente o proprietario di questa squadra?
 create or replace function public.stour_mgr(p_tid text)
 returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce(public.is_mgr(p_tid), false) or coalesce(public.is_owner(p_tid), false);
+  select coalesce(public.is_mgr(p_tid), false) or coalesce(public.is_owner(p_tid), false)
+      or exists (select 1 from public.app_admins where uid = auth.uid());   -- l'amministratore dell'app (pannello) può agire per ogni squadra
 $$;
 -- fai parte di questa squadra (anche come giocatore)?
 create or replace function public.stour_in(p_tid text)
