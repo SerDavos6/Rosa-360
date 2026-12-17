@@ -1,4 +1,4 @@
--- Rosa 360 · Pannello amministratore (solo per te) · v5: profili, andamento, attività, loghi avversari, vedi e modifica come la squadra
+-- Rosa 360 · Pannello amministratore (solo per te) · v6: profili, andamento, attività, loghi avversari, vedi e modifica come la squadra, tornei condivisi
 -- 1) Sostituisci LA-TUA-EMAIL qui sotto con l'email con cui entri in Rosa 360.
 -- 2) Esegui tutto nel SQL Editor di Supabase. Si può rieseguire senza problemi.
 -- Chi non è nella tabella app_admins riceve solo un errore: non vede nulla.
@@ -247,6 +247,20 @@ end $$;
 
 revoke all on function public.admin_doc_write(text,text,text,text,jsonb) from public, anon;
 grant execute on function public.admin_doc_write(text,text,text,text,jsonb) to authenticated;
+
+-- Tornei condivisi tra squadre: l'amministratore conta come dirigente di ogni squadra (per correggere i tornei degli altri).
+do $$
+begin
+  if to_regproc('public.stour_mgr') is not null then
+    execute $f$
+      create or replace function public.stour_mgr(p_tid text)
+      returns boolean language sql stable security definer set search_path = public as $q$
+        select coalesce(public.is_mgr(p_tid), false) or coalesce(public.is_owner(p_tid), false)
+            or exists (select 1 from public.app_admins where uid = auth.uid());
+      $q$;
+    $f$;
+  end if;
+end $$;
 
 revoke all on function public.admin_check() from public, anon;
 revoke all on function public.admin_overview() from public, anon;

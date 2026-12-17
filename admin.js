@@ -165,7 +165,9 @@ async function adminViewAs(tid,edit){let d;
   S.adm={tid,name:t.name,rpc:sb.rpc,edit:!!edit,orig};
   const no=()=>Promise.resolve();
   S.db=edit?(typeof fluidDb==='function'?fluidDb(admDb(tid)):admDb(tid)):{doc:()=>({set:no,update:no,delete:no,onSnapshot:()=>()=>{}}),collection:()=>({onSnapshot:()=>()=>{}})};
-  sb.rpc=async(n,a)=>/^admin_|^server_time$/.test(n)?S.adm.rpc.call(sb,n,a):{data:null,error:{message:edit?'Dal pannello si modifica solo con la matita':'Sola lettura'}};
+  // letture sempre permesse; in Modifica anche i tornei condivisi (il database tratta l'amministratore come dirigente)
+  const ok=edit?/^(admin_|server_time$|fan_|paired_match$|linked_team_logos$|stour_)/:/^(admin_|server_time$|fan_|paired_match$|linked_team_logos$|stour_get$|stour_find$)/;
+  sb.rpc=async(n,a)=>ok.test(n)?S.adm.rpc.call(sb,n,a):{data:null,error:{message:edit?'Questa azione non si può fare dal pannello':'Sola lettura'}};
   S.teams=[t];S.members=M;S.matches=d.matches||[];S.reqs=d.reqs||[];
   if(typeof pevFix==='function')pevFix(S.matches);
   S.tid=tid;S.tab='home';S.mid=null;S.pd=null;S.flt='';S.mf='';S.edit=!!edit;
