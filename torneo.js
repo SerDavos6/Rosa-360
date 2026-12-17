@@ -52,8 +52,11 @@
   // o.nf = quante fasi a gironi sono previste. "from" = giorno di inizio della fase: le partite dell'app da quel giorno contano lì.
   // Una "vista" di fase è il torneo con i campi della fase scelta al posto di quelli della 1ª: tutto il resto del codice la usa come un torneo normale,
   // e save() rimette i campi della fase al loro posto.
-  const SK = ['groups', 'res', 'force', 'legs', 'q'];
-  const SKD = { groups: {}, res: [], force: {}, legs: 1, q: 0 };
+  const SK = ['groups', 'res', 'force', 'legs', 'q', 'gn'];
+  const SKD = { groups: {}, res: [], force: {}, legs: 1, q: 0, gn: {} };
+  // nome del girone scelto dal dirigente (o.gn = { A: 'Gold', B: 'Silver' }), altrimenti «Girone A»
+  const gCus = (o, g) => (o && o.gn && String(o.gn[g] || '').trim()) || '';
+  const gL = (o, g) => gCus(o, g) || 'Girone ' + g;
   const nfOf = o => (fmtOf(o) === 'groups' ? Math.max(1 + (o.fasi || []).length, Math.min(4, +o.nf || 1)) : 1);
   const multiPh = o => nfOf(o) > 1;
   // nome della fase: quello scelto dal dirigente (o.fnames[i]) oppure "1ª fase", "2ª fase"…
@@ -186,7 +189,7 @@
     return !!((o.force && o.force[g]) || (n > 1 && gres(o, g).length >= n * (n - 1) / 2 * legsOf(o)));
   }
   function slot(o, pos, g) {
-    const label = GLn(o).length === 1 ? pos + 'ª classificata' : pos + 'ª Gir. ' + g;
+    const label = GLn(o).length === 1 ? pos + 'ª classificata' : pos + 'ª ' + (gCus(o, g) || 'Gir. ' + g);
     if (!gdone(o, g)) return { n: null, l: label };
     const r = standings(o, g)[pos - 1];
     return { n: r ? r.n : null, l: label };
@@ -419,7 +422,7 @@
     const dn = s.gd && s.gd.g === g && s.gd.dn >= 1 && s.gd.dn <= tot ? s.gd.dn : nextDay(o, g);
     const rows = dayRows(o, g, dn), opts = cur => '<option value="">–</option>' + names.map(n => '<option' + (cur && norm(cur) === norm(n) ? ' selected' : '') + '>' + E(n) + '</option>').join('');
     const nav = (d, lab, dis) => '<button class="s" style="min-width:44px" aria-label="' + lab + '"' + (dis ? ' disabled' : '') + ' onclick="trGd(\'' + g + '\',' + d + ')">' + (d < dn ? '‹' : '›') + '</button>';
-    return '<div class="card" id="tr-day"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">Giornata ' + dn + (multi ? ' · Girone ' + g : '') + '</h3>' + nav(dn - 1, 'Giornata precedente', dn <= 1) + nav(dn + 1, 'Giornata successiva', dn >= tot) + '</div>' +
+    return '<div class="card" id="tr-day"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">Giornata ' + dn + (multi ? ' · ' + E(gL(o, g)) : '') + '</h3>' + nav(dn - 1, 'Giornata precedente', dn <= 1) + nav(dn + 1, 'Giornata successiva', dn >= tot) + '</div>' +
       '<p class="mu" style="white-space:normal;margin:6px 0 8px">Scrivi solo i gol. Se una partita è diversa dal calendario, cambia le squadre della riga. Lascia vuoti i gol delle partite non ancora giocate.</p>' +
       rows.map((r, i) => '<div class="trd" data-ok="' + E(r.ok || '') + '"><select aria-label="Casa, partita ' + (i + 1) + '" class="trd-h">' + opts(r.h) + '</select>' +
         '<input aria-label="Gol casa" class="trd-gh" type="number" min="0" max="99" inputmode="numeric" value="' + (r.gh != null ? E(r.gh) : '') + '">' +
@@ -511,7 +514,7 @@
   function pasteCard(o) {
     const s = st(), pv = s.pv, multi = GLn(o).length > 1;
     const prev = pv ? '<div style="margin-top:10px">' + (pv.items.length ? '<b>Ho riconosciuto ' + pv.items.length + (pv.items.length === 1 ? ' partita' : ' partite') + ':</b>' +
-      pv.items.map(it => '<div class="trk"><div class="tm"><span>' + E(it.h) + '</span><b>' + it.gh + '</b></div><div class="tm"><span>' + E(it.a) + '</span><b>' + it.ga + '</b></div><span class="mu">' + E([multi && it.g ? 'Girone ' + it.g : '', it.dn ? 'Giornata ' + it.dn : ''].filter(Boolean).join(' · ')) + '</span></div>').join('') : '') +
+      pv.items.map(it => '<div class="trk"><div class="tm"><span>' + E(it.h) + '</span><b>' + it.gh + '</b></div><div class="tm"><span>' + E(it.a) + '</span><b>' + it.ga + '</b></div><span class="mu">' + E([multi && it.g ? gL(o, it.g) : '', it.dn ? 'Giornata ' + it.dn : ''].filter(Boolean).join(' · ')) + '</span></div>').join('') : '') +
       (pv.bad.length ? '<p style="white-space:normal;color:var(--dg);margin:10px 0 0"><b>Non capisco queste righe (' + pv.bad.length + '):</b> ' + pv.bad.map(E).join(' · ') + '. Controlla i nomi delle squadre.</p>' : '') +
       '<p style="margin:10px 0 0">' + (pv.items.length ? '<button class="p" onclick="trPasteOk()">Salva ' + pv.items.length + (pv.items.length === 1 ? ' risultato' : ' risultati') + '</button> ' : '') + '<button class="s" onclick="trPasteNo()">Annulla</button></p></div>' : '';
     return '<div class="card"><b>Incolla i risultati</b><p class="mu" style="white-space:normal">Copia i risultati da WhatsApp, dal sito o da dove li hai e incollali qui: una partita per riga, per esempio «Grossiani 3-10 Hertha». Una riga «Giornata 2» vale per le partite sotto. I nomi possono essere abbreviati. Prima di salvare vedi cosa ho capito.</p>' +
@@ -575,6 +578,7 @@
     const fix = n => ren[norm(n)] || n, has = n => all.includes(norm(n));
     o.name = name;
     { const z = sizeOk(st().sz) || sizeOk(o.size) || teamSize(team()), h = num(val('tr-shm')); o.size = z; if (h) o.half = Math.min(h, 60); else delete o.half; st().sz = 0; }
+    { const ge = [...document.querySelectorAll('.tr-sgn')]; if (ge.length) { const m = {}; ge.forEach(e => { const n = fnClean(e.value).slice(0, 30); if (n) m[e.dataset.g] = n; }); o.gn = m; } }
     { const fe = [...document.querySelectorAll('.tr-fn')]; if (fe.length) { const a = fe.map(e => fnClean(e.value)); if (a.some(Boolean)) o.fnames = a; else delete o.fnames; } }
     if (document.getElementById('tr-snf')) { const nf = Math.min(4, Math.max(o.__n || 1, +val('tr-snf') || 1)); if (nf > 1) o.nf = nf; else delete o.nf; if (o.__ph != null) o.__nx = o.__ph < nf - 1; }
     if (fmtOf(o) === 'groups' && document.getElementById('tr-sq')) { const mn = Math.min(...GL(o).map(g => o.groups[g].length)); o.q = Math.min(Math.max(0, num(val('tr-sq')) || 0), mn); }
@@ -715,7 +719,7 @@
     if (!items.length) return '';
     const cur = items.find(i => i.o.id === st().cls) || items[0], o = cur.o, g = cur.g;
     const chips = items.length > 1 ? '<select aria-label="Scegli il torneo" style="width:100%;margin-bottom:8px" onchange="trClsPick(this.value)">' + items.map(i => '<option value="' + E(i.o.id) + '"' + (i === cur ? ' selected' : '') + '>' + E(i.o.name) + '</option>').join('') + '</select>' : '';
-    return chips + '<div class="card" style="padding:10px 10px 6px"><b>' + E(o.name) + (o.__nf > 1 ? ' · ' + E(phName(o.__ph, o)) : '') + (GLn(o).length > 1 ? ' · Girone ' + g : '') + '</b><div style="overflow-x:auto">' + stRows(o, g, false) +
+    return chips + '<div class="card" style="padding:10px 10px 6px"><b>' + E(o.name) + (o.__nf > 1 ? ' · ' + E(phName(o.__ph, o)) : '') + (GLn(o).length > 1 ? ' · ' + E(gL(o, g)) : '') + '</b><div style="overflow-x:auto">' + stRows(o, g, false) +
       '</div><p style="margin:8px 0 4px"><button class="s" onclick="trOpen();trPick(\'' + E(o.id) + '\')">' + ic('trophy') + ' Apri il torneo</button></p></div>';
   };
 
@@ -793,7 +797,7 @@
           const v = mineView(root) || o, gl = GLn(v), g = gl.find(x => v.groups[x].some(y => norm(y) === me));
           if (!g) return;
           const pos = standings(v, g).findIndex(r => norm(r.n) === me) + 1;
-          if (pos) out.push({ name: o.name, txt: pos + 'º posto' + (gl.length > 1 ? ' nel girone ' + g : '') + (v.__nf > 1 ? ' (' + phName(v.__ph, v) + ')' : '') });
+          if (pos) out.push({ name: o.name, txt: pos + 'º posto' + (gl.length > 1 ? ' · ' + gL(v, g) : '') + (v.__nf > 1 ? ' (' + phName(v.__ph, v) + ')' : '') });
         }
       } catch (e) {}
     });
@@ -814,7 +818,7 @@
         '<button class="s" onclick="trHomeGo(\'' + id + '\',\'' + v + '\',\'' + (c || '') + '\')">' + ic('trophy') + ' Apri</button></div>';
       if (it.ph === 'g') {
         const rows = standings(o, it.g), pos = rows.findIndex(r => norm(r.n) === me) + 1, r = rows[pos - 1];
-        const sub = (o.__nf > 1 ? phName(o.__ph, o) + (GLn(o).length > 1 ? ' · Girone ' + it.g : '') : GLn(o).length > 1 ? 'Fase a gironi · Girone ' + it.g : 'Classifica') + ' · ' + pos + 'ª su ' + rows.length + ' · ' + r.pt + ' pt in ' + r.g + (r.g === 1 ? ' partita' : ' partite');
+        const sub = (o.__nf > 1 ? phName(o.__ph, o) + (GLn(o).length > 1 ? ' · ' + gL(o, it.g) : '') : GLn(o).length > 1 ? 'Fase a gironi · ' + gL(o, it.g) : 'Classifica') + ' · ' + pos + 'ª su ' + rows.length + ' · ' + r.pt + ' pt in ' + r.g + (r.g === 1 ? ' partita' : ' partite');
         return card(sub, 'g', null);
       }
       const N = it.N, k = it.last, n = k ? N[k] : null;
@@ -921,6 +925,7 @@
     else if (f === 'mode') { w.mode = v === 'blk' ? 'blk' : 'snk'; w.tg = propose(T(), w.ng, w.mode); R(); }
     else w[f] = f === 'name' ? v : (+v || 0);
   };
+  window.trNxGn = (g, v) => { const w = st().nx; if (w) (w.gn = w.gn || {})[g] = v; };
   window.trNxG = (g, v) => { const w = st().nx; if (w) w.tg[g] = v; };
   window.trNxCreate = () => {
     const v = T(), w = st().nx; if (!v || !w) return;
@@ -933,7 +938,8 @@
     const minSize = Math.min(...Object.values(groups).map(l => l.length));
     const q = Math.min(Math.max(0, +w.q || 0), minSize);
     const d = new Date(), from = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    const root = clone(Tr()); root.fasi = (root.fasi || []).concat([{ groups, res: [], force: {}, legs: +w.legs === 2 ? 2 : 1, q, from }]);
+    const root = clone(Tr()); const gn = {}; if (w.ng > 1) Object.keys(groups).forEach(g => { const n = fnClean((w.gn || {})[g]).slice(0, 30); if (n) gn[g] = n; });
+    root.fasi = (root.fasi || []).concat([{ groups, res: [], force: {}, legs: +w.legs === 2 ? 2 : 1, q, gn, from }]);
     root.nf = Math.max(nfOf(root), root.fasi.length + 1);
     { const nm = fnClean(w.name), a = (root.fnames || []).slice(); a[root.fasi.length] = nm; for (let i = 0; i < a.length; i++) a[i] = a[i] || ''; if (a.some(Boolean)) root.fnames = a; else delete root.fnames; }
     const s = st(); s.nx = null; s.ph = root.fasi.length; s.g = null; s.gd = null; s.dn = null; s.v = 'g';
@@ -954,7 +960,8 @@
     if (!w) return '<div class="card"><h3>' + E(phCus(o.__ph + 1, o) || nx + ' a gironi') + '</h3><p class="mu" style="white-space:normal">' +
       (done ? cap(phLa(o, o.__ph)) + ' è conclusa: prepara ' + nxLa + ' con le squadre qualificate.' : 'Quando ' + phLa(o, o.__ph) + ' è finita, prepara qui ' + nxLa + ': ti propongo già le squadre qualificate, divise nei nuovi gironi.') +
       '</p><p style="margin:0"><button class="' + (done ? 'p' : 's') + '" onclick="trNxOpen()">' + ic('plus') + ' Prepara ' + nxLa + '</button></p></div>';
-    const ta = g => '<label for="tr-n' + g + '">' + (w.ng > 1 ? 'Girone ' + g + ' (una squadra per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-n' + g + '" rows="5" style="width:100%" oninput="trNxG(\'' + g + '\',this.value)">' + E(w.tg[g] || '') + '</textarea>';
+    const ta = g => (w.ng > 1 ? '<label for="tr-ngn' + g + '">Nome del girone ' + g + ' (facoltativo)</label><input id="tr-ngn' + g + '" maxlength="30" placeholder="Girone ' + g + ', es. ' + (g === 'A' ? 'Gold' : g === 'B' ? 'Silver' : 'Bronze') + '" value="' + E((w.gn || {})[g] || '') + '" oninput="trNxGn(\'' + g + '\',this.value)">' : '') +
+      '<label for="tr-n' + g + '">' + (w.ng > 1 ? 'Squadre del girone ' + g + ' (una per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-n' + g + '" rows="5" style="width:100%" oninput="trNxG(\'' + g + '\',this.value)">' + E(w.tg[g] || '') + '</textarea>';
     let tas = ''; for (let i = 0; i < w.ng; i++) tas += ta(LET[i]);
     return '<div class="card" id="tr-nx"><h3>Prepara ' + nxLa + '</h3>' +
       (done ? '' : '<p style="white-space:normal;color:var(--dg)"><b>Attenzione:</b> ' + phLa(o, o.__ph) + ' non è ancora conclusa, le squadre proposte seguono la classifica di adesso.</p>') +
@@ -969,24 +976,24 @@
 
   function groupsView(o, mgr, part) {
     const gl = GLn(o), s = st(), g = gl.includes(s.g) ? s.g : (gl[0] || 'A'), done = gdone(o, g), multi = gl.length > 1, two = legsOf(o) === 2;
-    const chips = multi ? '<div class="csl">' + gl.map(x => '<button class="chip' + (x === g ? ' on' : '') + '" onclick="trGo(null,\'' + x + '\')">Girone ' + x + '</button>').join('') + '</div>' : '';
+    const chips = multi ? '<div class="csl">' + gl.map(x => '<button class="chip' + (x === g ? ' on' : '') + '" onclick="trGo(null,\'' + x + '\')">' + E(gL(o, x)) + '</button>').join('') + '</div>' : '';
     const nxt = o.__nx ? phAlla(o, o.__ph + 1) : 'alla fase finale', goOn = hasKo(o) || o.__nx;
     const cut = fmtOf(o) === 'memorial' ? 'Le prime 4 vanno agli ottavi Gold-Silver, dalla 5ª all’8ª agli ottavi Bronze-Copper. ' : (qOf(o) ? 'Le prime ' + qOf(o) + ' passano ' + nxt + '. ' : '');
     const tbl = '<div class="card" style="padding:6px 10px;overflow-x:auto">' + stRows(o, g, true) + '</div><p class="mu" style="white-space:normal">' + cut + 'A parità di punti: differenza reti, poi gol fatti. ' +
       (o.__nx ? (done ? 'Girone concluso.' : '') : hasKo(o) ? (done ? 'Girone concluso.' : 'Il tabellone usa questo girone solo quando tutte le partite sono inserite' + (mgr ? ', oppure se lo segni come concluso.' : '.')) : '') + '</p>';
     const force = mgr && goOn ? '<p><button class="s" onclick="trForce(\'' + g + '\')">' + ((o.force && o.force[g]) ? 'Riapri il girone' : 'Segna il girone come concluso') + '</button></p>' : '';
     const mine = mgr && !o.mine ? '<div class="card"><b>Qual è la tua squadra?</b><p class="mu" style="white-space:normal">Scegliila: le tue partite registrate nell’app con il nome «' + E(o.name) + '» entreranno da sole nelle classifiche.</p><select onchange="trMine(this.value)"><option value="">Scegli…</option>' +
-      gl.map(x => '<optgroup label="' + (multi ? 'Girone ' + x : 'Squadre') + '">' + o.groups[x].map(n => '<option>' + E(n) + '</option>').join('') + '</optgroup>').join('') + '</select></div>' : '';
+      gl.map(x => '<optgroup label="' + (multi ? E(gL(o, x)) : 'Squadre') + '">' + o.groups[x].map(n => '<option>' + E(n) + '</option>').join('') + '</optgroup>').join('') + '</select></div>' : '';
     const names = o.groups[g], man0 = o.res || [], inGr = n => names.some(x => norm(x) === norm(n));
     const ed = Number.isInteger(s.ed) && man0[s.ed] && inGr(man0[s.ed].h) && inGr(man0[s.ed].a) ? man0[s.ed] : null;
     const opts = cur => names.map(n => '<option' + (cur && norm(cur) === norm(n) ? ' selected' : '') + '>' + E(n) + '</option>').join(''), iv = f => ed && ed[f] != null ? ' value="' + E(ed[f]) + '"' : '';
-    const form = mgr ? '<div class="card" id="tr-form"' + (ed ? ' style="outline:2px solid var(--acf)"' : '') + '><h3>' + (ed ? 'Modifica il risultato' : 'Inserisci un risultato') + (multi ? ' · Girone ' + g : '') + '</h3>' + (ed ? '<input type="hidden" id="tr-ed" value="' + s.ed + '">' : '') +
+    const form = mgr ? '<div class="card" id="tr-form"' + (ed ? ' style="outline:2px solid var(--acf)"' : '') + '><h3>' + (ed ? 'Modifica il risultato' : 'Inserisci un risultato') + (multi ? ' · ' + E(gL(o, g)) : '') + '</h3>' + (ed ? '<input type="hidden" id="tr-ed" value="' + s.ed + '">' : '') +
       '<div class="row"><select id="tr-h"><option value="">Casa</option>' + opts(ed && ed.h) + '</select><select id="tr-a"><option value="">Ospite</option>' + opts(ed && ed.a) + '</select></div>' +
       '<div class="row" style="margin-top:8px"><input id="tr-gh" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol casa"' + iv('gh') + '><input id="tr-ga" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol ospite"' + iv('ga') + '></div>' +
       '<div class="row" style="margin-top:8px"><input id="tr-dn" type="number" min="1" max="99" inputmode="numeric" placeholder="Giornata (facoltativa)"' + iv('dn') + '></div><p style="margin:10px 0 0"><button class="p" onclick="trAddRes()">' + (ed ? 'Salva modifica' : 'Salva risultato') + '</button>' + (ed ? ' <button class="s" onclick="trEdCancel()">Annulla</button>' : '') + '</p>' +
       '<p class="mu" style="white-space:normal">' + (two ? 'Andata e ritorno: la stessa coppia con casa e ospite invertiti è un’altra partita; se esiste già lo stesso incontro, viene sostituito.' : 'Se esiste già il risultato di quella coppia, viene sostituito (si gioca solo l’andata).') + '</p></div>' : '';
     const up = appList(o).filter(r => !r.played && r.g === g).sort((p, q) => (p.date + p.time) < (q.date + q.time) ? -1 : 1);
-    const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · Girone ' + g : '') + '</h2><div class="card">' + up.map(r => '<div class="trk"><div class="tm"><span>' + E(r.h) + '</span></div><div class="tm"><span>' + E(r.a) + '</span></div><span class="mu">' + E([dmy(r.date), r.time].filter(Boolean).join(' · ') || 'data da definire') + '</span></div>').join('') + '</div>' : '';
+    const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · ' + E(gL(o, g)) : '') + '</h2><div class="card">' + up.map(r => '<div class="trk"><div class="tm"><span>' + E(r.h) + '</span></div><div class="tm"><span>' + E(r.a) + '</span></div><span class="mu">' + E([dmy(r.date), r.time].filter(Boolean).join(' · ') || 'data da definire') + '</span></div>').join('') + '</div>' : '';
     const list = gres(o, g).sort((p, q) => (q.date || '') < (p.date || '') ? -1 : (q.date || '') > (p.date || '') ? 1 : 0), man = o.res || [];
     const per = Math.max(1, Math.floor(names.length / 2));
     const rowH = r => {
@@ -1175,7 +1182,7 @@
     else if (v === 'x') {
       const ko = fmtOf(o) === 'ko', gl = GL(o);
       const mineSel = hasGroups(o) ? '<div class="card"><b>La mia squadra nel torneo</b><label>Scegli</label><select onchange="trMine(this.value)"><option value="">Nessuna</option>' +
-        gl.map(g => '<optgroup label="' + (gl.length > 1 ? 'Girone ' + g : 'Squadre') + '">' + o.groups[g].map(n => '<option' + (norm(n) === norm(o.mine) ? ' selected' : '') + '>' + E(n) + '</option>').join('') + '</optgroup>').join('') + '</select>' +
+        gl.map(g => '<optgroup label="' + (gl.length > 1 ? E(gL(o, g)) : 'Squadre') + '">' + o.groups[g].map(n => '<option' + (norm(n) === norm(o.mine) ? ' selected' : '') + '>' + E(n) + '</option>').join('') + '</optgroup>').join('') + '</select>' +
         '<p class="mu" style="white-space:normal">Le partite della tua squadra con torneo «' + E(o.name) + '» entrano da sole nelle classifiche.</p></div>' : '';
       body = '<div class="card"><h3>Modifica il torneo</h3><p class="mu" style="white-space:normal">' + E(fmtText(o)) + '</p><label for="tr-sn">Nome del torneo</label><input id="tr-sn" maxlength="80" value="' + E(o.name) + '">' +
         sizeFields(sizeOk(st().sz) || sizeOk(o.size) || teamSize(team()), o.half, 'trSetSz(this.dataset.n)', '', 'tr-shm') +
@@ -1184,7 +1191,8 @@
           (o.__nf > 1 ? Array.from({ length: o.__nf }, (_, i) => '<label for="tr-fn' + i + '">Nome della ' + (i + 1) + 'ª fase (facoltativo)</label><input id="tr-fn' + i + '" class="tr-fn" maxlength="40" placeholder="' + (i + 1) + 'ª fase" value="' + E(phCus(i, o)) + '">').join('') : '') : '') +
         (fmtOf(o) === 'groups' ? '<label for="tr-sq">' + (o.__nx ? 'Squadre per girone che passano ' + phAlla(o, o.__ph + 1) + ' (0 = tutte)' : 'Squadre per girone che passano alla fase finale (0 = nessuna)') + '</label><input id="tr-sq" type="number" min="0" max="16" inputmode="numeric" value="' + E(o.q || 0) + '">' : '') +
         (ko ? '<label for="tr-sT">Squadre (una per riga, in ordine di testa di serie)</label><textarea id="tr-sT" rows="8" style="width:100%">' + E((o.teams || []).join('\n')) + '</textarea>'
-          : gl.map(g => '<label for="tr-s' + g + '">' + (gl.length > 1 ? 'Girone ' + g + ' (una squadra per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-s' + g + '" rows="6" style="width:100%">' + E(o.groups[g].join('\n')) + '</textarea>').join('')) +
+          : gl.map(g => (gl.length > 1 ? '<label for="tr-sgn' + g + '">Nome del girone ' + g + ' (facoltativo)</label><input id="tr-sgn' + g + '" class="tr-sgn" data-g="' + g + '" maxlength="30" placeholder="Girone ' + g + '" value="' + E(gCus(o, g)) + '">' : '') +
+            '<label for="tr-s' + g + '">' + (gl.length > 1 ? 'Squadre del girone ' + g + ' (una per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-s' + g + '" rows="6" style="width:100%">' + E(o.groups[g].join('\n')) + '</textarea>').join('')) +
         '<p class="mu" style="white-space:normal">Per correggere il nome di una squadra cambia la riga senza spostarla: i suoi risultati restano. Per aggiungere una squadra che si iscrive dopo, aggiungi una riga. Se togli righe, i risultati di quelle squadre vengono eliminati. Se cambi il nome del torneo, ricordati di usare lo stesso nome nelle partite della squadra.</p><p><button class="p" onclick="trSaveSettings()">Salva modifiche</button></p></div>' +
         mineSel + (o.__ph > 0 && o.__ph === o.__n - 1 ? '<div class="card"><p style="margin:0"><button class="d" onclick="trDelPh()">Elimina ' + phLa(o, o.__ph) + '</button></p></div>' : '') +
         '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">Elimina il torneo</button></p></div>';
