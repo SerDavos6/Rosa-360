@@ -166,6 +166,7 @@ begin
   end if;
   if coalesce(p_logo,'') !~ '^https://' then raise exception 'Logo non valido'; end if;
   perform set_config('rosa.silent', 'on', true);
+  perform set_config('rosa.admin', 'on', true);
   update docs set data = data || jsonb_build_object('oppLogo', p_logo)
    where collection = 'matches'
      and lower(trim(data->>'opp')) = lower(trim(p_opp))
@@ -194,19 +195,22 @@ end $$;
 revoke all on function public.admin_team_docs(text) from public, anon;
 grant execute on function public.admin_team_docs(text) to authenticated;
 
--- Il controllo sulle carte giocatore lascia passare le correzioni fatte dal pannello. Si può rieseguire.
+-- I controlli del database sui dati delle squadre (carte, squadra, partite…) lasciano passare le correzioni del pannello.
+-- Vale per ogni controllo sulla tabella docs che blocca una modifica. Si può rieseguire.
 do $$
-declare d text; skip text :=
+declare f regproc; d text; skip text :=
   E'\n  -- pannello amministratore: correzioni consentite\n'
-  || E'  if current_setting(''rosa.admin'', true) = ''on'' then return new; end if;\n';
+  || E'  if current_setting(''rosa.admin'', true) = ''on'' then if tg_op = ''DELETE'' then return old; end if; return new; end if;\n';
 begin
-  if to_regproc('public.docs_guard_member') is not null then
-    d := pg_get_functiondef('public.docs_guard_member'::regproc);
-    if position('rosa.admin' in d) = 0 then
+  for f in select distinct t.tgfoid::regproc from pg_trigger t join pg_proc p on p.oid = t.tgfoid join pg_language l on l.oid = p.prolang
+           where t.tgrelid = 'public.docs'::regclass and not t.tgisinternal and l.lanname = 'plpgsql' loop
+    d := pg_get_functiondef(f);
+    if position('rosa.admin' in d) = 0 and d ~* 'raise\s+exception' then
       d := regexp_replace(d, '(AS \$function\$.*?\mbegin\M)', '\1' || replace(skip, '\', '\\'));
       execute d;
+      raise notice '% aggiornata', f;
     end if;
-  end if;
+  end loop;
 end $$;
 
 -- Correzioni dal pannello sui dati di un'altra squadra (squadra, carte, partite, richieste).
