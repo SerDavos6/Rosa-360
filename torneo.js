@@ -152,7 +152,8 @@
     ((x ? x.matches : S.matches) || []).forEach(m => {
       if (!x && (m.tid !== S.tid || norm(m.tourn) !== norm(o.name))) return;
       if (m.ph && m.ph !== 'G') return;   // ottavi, quarti, finali…: non contano nella classifica del girone
-      if (o.__n > 1) {                     // più fasi: ogni partita conta nella fase in cui è stata giocata
+      if (o.__n > 1 && m.tph != null && m.tph !== '') { if (+m.tph !== o.__ph) return; }   // fase scelta nella scheda della partita
+      else if (o.__n > 1) {                // più fasi: ogni partita conta nella fase in cui è stata giocata
         const d = m.date || '';
         if (!d ? o.__ph !== o.__n - 1 : ((o.__lo && d < o.__lo) || (o.__hi && d >= o.__hi))) return;
       }
@@ -319,6 +320,8 @@
 
   // ---------- azioni ----------
   window.trNames = () => tourList().map(o => o.name);
+  // fasi a gironi di un torneo (per la scheda della partita): nomi delle fasi, vuoto se il torneo ne ha una sola
+  window.trPhases = name => { const o = tourList().find(x => norm(x.name) === norm(name)); return o && multiPh(o) ? Array.from({ length: nfOf(o) }, (_, i) => phName(i, o)) : []; };
   window.trDn = k => { st().dn = k === 'all' ? 'all' : +k; R(); };
   window.trGo = (v, g) => { const s = st(); if (v) s.v = v; if (g) s.g = g; R(); };
   // La scheda Torneo si apre direttamente sul torneo in corso: nella fase finale sul tabellone della propria categoria, nei gironi sul proprio girone
