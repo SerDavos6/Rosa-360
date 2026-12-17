@@ -196,10 +196,19 @@
   }
   // squadre di una partita dell'app con i nomi di questa fase: { h, a, g } se sono nello stesso girone, altrimenti null
   function pairer(o, src) {
-    const gName = n => { for (const g of GL(o)) { const f = o.groups[g].find(y => nn(y) === nn(n)); if (f) return f; } return null; };
+    // nome nei gironi: uguale (senza spazi, accenti, maiuscole), altrimenti l'unico che lo contiene o è contenuto («Mc Nuggets» = «Mc Nuggets FC»)
+    const all = GL(o).flatMap(g => o.groups[g]);
+    const gName = n => {
+      const k = nn(n); if (!k) return null;
+      const ex = all.find(y => nn(y) === k); if (ex) return ex;
+      const part = k.length >= 4 ? all.filter(y => nn(y).length >= 4 && (nn(y).includes(k) || k.includes(nn(y)))) : [];
+      return part.length === 1 ? part[0] : null;
+    };
     const gOf = n => GL(o).find(g => o.groups[g].some(y => nn(y) === nn(n)));
+    // la mia squadra: quella scelta nel torneo, altrimenti quella con il nome della squadra
+    const mine = o.mine || (src.own === S.tid && team() ? gName(team().name) : '') || '';
     const nameOf = tid => {
-      if (tid === src.own && o.mine) return gName(o.mine) || o.mine;
+      if (tid === src.own && mine) return gName(mine) || mine;
       if (!src.all) return null;
       const n = src.nm(tid); return n ? gName(n) : null;
     };
@@ -277,13 +286,13 @@
     const root = o.__root; if (!root || o.sh || X()) return '';
     const src = srcOf(o), n = o.__n || 1, V = [], P = [];
     for (let i = 0; i < n; i++) { V[i] = phView(root, i); P[i] = pairer(V[i], src); }
-    const inAny = nm => V.some(v => GL(v).some(g => v.groups[g].some(y => nn(y) === nn(nm))));
+    const inAny = nm => { const k = nn(nm); return !!k && V.some(v => GL(v).some(g => v.groups[g].some(y => nn(y) === k || (k.length >= 4 && nn(y).length >= 4 && (nn(y).includes(k) || k.includes(nn(y))))))); };
     const out = [];
     (S.matches || []).forEach(m => {
       if (m.tid !== S.tid || norm(m.tourn) !== norm(o.name) || !grpM(m)) return;
       const f = tphOf(m);
       if (f != null ? (f < n && P[f](m)) : P.some(fn => fn(m))) return;
-      const why = !root.mine ? 'non hai ancora scelto qual è la tua squadra nel torneo'
+      const why = !root.mine && !(team() && inAny(team().name)) ? 'non hai ancora scelto qual è la tua squadra nel torneo'
         : !inAny(m.opp) ? '«' + m.opp + '» non è tra le squadre del torneo: scrivi l’avversario con lo stesso nome usato nei gironi'
         : f != null ? (f >= n ? phLa(o, f) + ' non è ancora stata creata' : 'in ' + phName(f, o) + ' «' + m.opp + '» non è nel girone della tua squadra')
         : '«' + m.opp + '» non è mai nel girone della tua squadra';
