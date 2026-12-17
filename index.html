@@ -338,7 +338,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=42"></script><script src="match-report.js?v=49"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=42"></script><script src="match-report.js?v=50"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -370,7 +370,7 @@ img.rn-lg{background:#fff}
 .rn-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rn-two .rn-go{font-size:14px;padding:0 8px}
 .rn-cnt{text-align:center;font-size:12px;opacity:.85;margin-top:8px}
 `;document.head.append(st)})();</script><script src="tifoso.js?v=21"></script><script src="push.js?v=8"></script><script src="collega.js?v=4"></script>
-<script src="torneo.js?v=41"></script><script src="matchday.js?v=16"></script>
+<script src="torneo.js?v=42"></script><script src="matchday.js?v=16"></script>
 
 <script>
 const POS={P:"Portiere",D:"Difensore",C:"Centrocampista",A:"Attaccante"};
@@ -987,7 +987,7 @@ async function addMatch(){
   const fr=kindFriendly("m"),inh=kindInh("m");
   if(!v("md")){toast("Scegli la data.");return}if(!inh&&!v("mo")){toast("Scrivi l’avversario, oppure scegli Tra di noi.");return}
 if(!fr&&!v("mt")){toast("Scrivi il nome del torneo, oppure scegli Amichevole.");return}
-  const pf=fr?{ph:"",dn:0,phx:""}:phaseRead("m");if(!pf)return;
+  const pf=fr?{ph:"",dn:0,phx:"",tph:""}:phaseRead("m");if(!pf)return;
   const op=S.nmOpp&&S.nmOpp.name===v("mo")?S.nmOpp:null,id=rid()+rid(),match={tid:S.tid,location:v("ml"),field:v("mc"),time:v("mh"),date:v("md"),opp:inh?"Partitella":v("mo"),inh:inh,tourn:fr?"":v("mt"),size:fr&&!inh?kindSize("m"):"",oppLogo:logoTmp||(op&&/^https:\/\//.test(op.logo||"")?op.logo:"")||(S.matches.filter(x=>x.tid===S.tid&&x.oppLogo&&String(x.opp||"").trim().toLowerCase()===v("mo").toLowerCase()).sort((a,b)=>a.date<b.date?1:-1)[0]||{}).oppLogo||"",played:false,gf:0,ga:0,present:[],stats:{},...pf,...(op?{oppTid:op.id}:{})};
   try{await S.db.doc("matches/"+id).set(match);logoTmp=null;S.nmOpp=null;S.nmSug=null;S.mid=id;S.nm=false;
     S.err="";
@@ -1195,7 +1195,7 @@ function collectMatch(id){
   const {id:_,...rest}=x;return {...rest,gf:+v("gf")||0,ga:+v("ga")||0,played:$("pl").checked,present,stats,formation:collectFormation(x)};}
 async function saveMatch(id){
   if(typeof lvPending==="function"&&lvPending(id))return toast("Ci sono eventi della diretta ancora da inviare: riprova appena tornano in rete.");
-  const efr=kindFriendly("e")||!v("etr"),pf=efr?{ph:"",dn:0,phx:""}:phaseRead("e");if(!pf)return;
+  const efr=kindFriendly("e")||!v("etr"),pf=efr?{ph:"",dn:0,phx:"",tph:""}:phaseRead("e");if(!pf)return;
   const einh=$("efw")?kindInh("e"):isInh(S.matches.find(m=>m.id===id));
   if(!v("emd")||(!einh&&!v("eop")))return toast("Data e avversario sono obbligatori.");
   const data={...collectMatch(id),location:v("el"),time:v("eh"),field:v("ec"),date:v("emd"),opp:einh?"Partitella":v("eop"),inh:einh,side:einh?{...((S.matches.find(m=>m.id===id)||{}).side||{}),...sideRead()}:{},tourn:efr?"":v("etr"),size:efr&&!einh?kindSize("e"):"",...pf},bb=badgeKeys(data.tid);
