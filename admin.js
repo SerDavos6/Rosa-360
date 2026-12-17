@@ -25,7 +25,7 @@
 .adm-sc{font:700 16px/1 var(--num);white-space:nowrap}
 .adm-ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--tx) 8%,transparent);flex:0 0 auto}
 .adm .seg button{flex:1}
-#admv{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 12px);z-index:65;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:6px 6px 6px 14px;border-radius:999px;background:#0b0f17;color:#fff;border:1px solid var(--ac);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;font-weight:700}#admv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#admv.ed{border-color:#f59e0b}#admv button{min-height:34px;padding:4px 12px;border-radius:999px}
+#admv{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 12px);z-index:65;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:6px 6px 6px 14px;border-radius:999px;background:#0b0f17;color:#fff;border:1px solid var(--ac);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;font-weight:700}#admv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#admv.ed{border-color:#f59e0b}body:has(#sbar:not([hidden])) #admv,body:has(#sheet) #admv,body:has(.pmw) #admv{display:none}body:has(#admv) .view .pg{padding-bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 84px)}#admv button{min-height:34px;padding:4px 12px;border-radius:999px}
 #admc>.seg button{padding-left:4px;padding-right:4px;font-size:13px;min-width:0}`;document.head.append(st)})();
 
 let ADM={tab:'home',q:'',data:null,err:'',team:null,user:null,oall:false,busy:''};
