@@ -895,26 +895,30 @@
   // ---------- fase successiva a gironi ----------
   // squadre proposte: le prime q di ogni girone (0 = tutte). Da un girone unico si va a blocchi (1ª-4ª nel girone A, 5ª-8ª nel B…),
   // da più gironi "a serpentina", così le squadre dello stesso girone finiscono in gironi diversi.
-  function propose(o, ng) {
+  // mode 'blk' = per posizione: le migliori nel girone A, le successive nel B… (con più gironi: prima tutte le prime, poi le seconde…,
+  // a pari posizione conta chi ha più punti, poi differenza reti e gol fatti); 'snk' = a serpentina, gironi mischiati
+  function propose(o, ng, mode) {
     const gl = GLn(o), q = qOf(o), seeds = [], out = {};
-    const tabs = gl.map(g => standings(o, g).map(r => r.n));
+    const tabs = gl.map(g => standings(o, g));
     const max = Math.max(0, ...tabs.map(t => t.length)), lim = q > 0 ? q : max;
-    for (let pos = 0; pos < lim; pos++) tabs.forEach(t => { if (t[pos]) seeds.push(t[pos]); });
+    for (let pos = 0; pos < lim; pos++) tabs.map(t => t[pos]).filter(Boolean).sort((x, y) => y.pt - x.pt || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf).forEach(r => seeds.push(r.n));
     for (let i = 0; i < ng; i++) out[LET[i]] = [];
-    if (gl.length === 1) { const per = Math.ceil(seeds.length / ng); seeds.forEach((n, i) => out[LET[Math.min(ng - 1, Math.floor(i / per))]].push(n)); }
+    if ((mode || (gl.length === 1 ? 'blk' : 'snk')) === 'blk') { const per = Math.ceil(seeds.length / ng); seeds.forEach((n, i) => out[LET[Math.min(ng - 1, Math.floor(i / per))]].push(n)); }
     else seeds.forEach((n, i) => { const row = Math.floor(i / ng), c = i % ng; out[LET[row % 2 ? ng - 1 - c : c]].push(n); });
     Object.keys(out).forEach(g => { out[g] = out[g].join('\n'); });
     return out;
   }
   window.trNxOpen = () => {
     const o = T(); if (!o) return;
-    const pg = GLn(o).length, ng = pg > 1 ? Math.max(1, Math.floor(pg / 2)) : 2;
-    st().nx = { ng, legs: legsOf(o), q: 0, name: phCus(o.__ph + 1, o), tg: propose(o, ng) }; R();
+    const pg = GLn(o).length, ng = pg > 3 ? Math.floor(pg / 2) : 2;
+    const mode = pg > 1 ? 'snk' : 'blk';
+    st().nx = { ng, legs: legsOf(o), q: 0, mode, name: phCus(o.__ph + 1, o), tg: propose(o, ng, mode) }; R();
   };
   window.trNxClose = () => { st().nx = null; R(); };
   window.trNxR = (f, v) => {
     const w = st().nx; if (!w) return;
-    if (f === 'ng') { w.ng = Math.min(8, Math.max(1, +v || 1)); w.tg = propose(T(), w.ng); R(); }
+    if (f === 'ng') { w.ng = Math.min(8, Math.max(1, +v || 1)); w.tg = propose(T(), w.ng, w.mode); R(); }
+    else if (f === 'mode') { w.mode = v === 'blk' ? 'blk' : 'snk'; w.tg = propose(T(), w.ng, w.mode); R(); }
     else w[f] = f === 'name' ? v : (+v || 0);
   };
   window.trNxG = (g, v) => { const w = st().nx; if (w) w.tg[g] = v; };
@@ -956,6 +960,7 @@
       (done ? '' : '<p style="white-space:normal;color:var(--dg)"><b>Attenzione:</b> ' + phLa(o, o.__ph) + ' non è ancora conclusa, le squadre proposte seguono la classifica di adesso.</p>') +
       '<label for="tr-nnm">Nome della fase (facoltativo)</label><input id="tr-nnm" maxlength="40" placeholder="' + (o.__ph + 2) + 'ª fase, es. Poule scudetto" value="' + E(w.name || '') + '" oninput="trNxR(\'name\',this.value)">' +
       '<label for="tr-nng">Numero di gironi</label><select id="tr-nng" onchange="trNxR(\'ng\',this.value)">' + [1, 2, 3, 4, 5, 6, 7, 8].map(n => '<option value="' + n + '"' + (n === w.ng ? ' selected' : '') + '>' + (n === 1 ? 'Girone unico' : n + ' gironi') + '</option>').join('') + '</select>' +
+      (w.ng > 1 ? '<label for="tr-nmd">Come dividere le squadre</label><select id="tr-nmd" onchange="trNxR(\'mode\',this.value)"><option value="blk"' + (w.mode === 'blk' ? ' selected' : '') + '>Per classifica (le prime nel girone A)</option><option value="snk"' + (w.mode !== 'blk' ? ' selected' : '') + '>Mischiate (a serpentina)</option></select>' : '') +
       '<label for="tr-nlg">Partite tra le squadre dello stesso girone</label><select id="tr-nlg" onchange="trNxR(\'legs\',this.value)"><option value="1"' + (+w.legs !== 2 ? ' selected' : '') + '>Solo andata</option><option value="2"' + (+w.legs === 2 ? ' selected' : '') + '>Andata e ritorno</option></select>' +
       '<label for="tr-nq">' + (last ? 'Quante squadre per girone passano poi alla fase finale a eliminazione diretta (0 = nessuna)' : 'Quante squadre per girone passano poi ' + phAlla(o, o.__ph + 2) + ' (0 = tutte)') + '</label><input id="tr-nq" type="number" min="0" max="16" inputmode="numeric" value="' + E(w.q || 0) + '" oninput="trNxR(\'q\',this.value)">' +
       '<p class="mu" style="white-space:normal">Ho messo le squadre qualificate' + (qOf(o) ? ' (le prime ' + qOf(o) + (GLn(o).length > 1 ? ' di ogni girone' : '') + ')' : '') + ' nei nuovi gironi. Puoi spostarle tra un girone e l’altro cambiando le righe.</p>' + tas +
