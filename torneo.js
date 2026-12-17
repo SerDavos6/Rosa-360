@@ -553,10 +553,20 @@
       AUTOSH.add(o.id); shareNow(o, t, true);
     });
   }
-  window.trFind = () => {
-    const q = val('tr-fq'), s = st(); if (q.length < 3) return toast('Scrivi almeno 3 lettere del nome del torneo, oppure il codice.');
-    s.fnd = { busy: true, q }; R();
-    rpc('stour_find', { p_q: q }).then(r => { s.fnd = r.error ? { q, err: rpcErr(r.error) } : { q, list: r.data || [] }; R(); });
+  // elenco dei tornei già creati: appare subito (tutti) e si filtra mentre si scrive, così non se ne crea uno doppio
+  let FT = null;
+  window.trFind = live => {
+    const q = val('tr-fq'), s = st();
+    clearTimeout(FT);
+    FT = setTimeout(() => {
+      if (!live) { s.fnd = Object.assign({}, s.fnd, { busy: !(s.fnd && s.fnd.list), q }); R(); }
+      rpc('stour_find', { p_q: q }).then(r => {
+        if (val('tr-fq') !== q && document.getElementById('tr-fq')) return;   // nel frattempo ha scritto altro
+        s.fnd = r.error ? { q, err: rpcErr(r.error) } : { q, list: r.data || [] };
+        if (live) { const el = document.getElementById('tr-fl'); if (el) { el.outerHTML = findList(s.fnd); return; } }
+        R();
+      });
+    }, live ? 300 : 0);
   };
   window.trJoinPick = id => { const s = st(); s.jn = (s.fnd && (s.fnd.list || []).find(x => x.id === id)) || null; R(); };
   window.trJoin = () => {
@@ -579,9 +589,13 @@
         '<p class="mu" style="white-space:normal">La squadra scelta viene collegata alla tua: le tue partite registrate con il nome «' + E(j.name) + '» entreranno da sole nelle classifiche di tutti.</p>' +
         '<p style="margin:10px 0 0"><button class="p" onclick="trJoin()">Entra nel torneo</button> <button class="s" onclick="trJoinPick(\'\')">Indietro</button></p></div>';
     }
-    return '<div class="card"><h3>Entra in un torneo già creato</h3><p class="mu" style="white-space:normal">Se un’altra squadra ha già creato e condiviso il torneo, cercalo per nome o con il codice che ti hanno mandato.</p>' +
-      '<div class="row"><input id="tr-fq" maxlength="80" placeholder="Nome del torneo o codice" value="' + E((f && f.q) || '') + '"><button class="s" onclick="trFind()">Cerca</button></div>' +
-      (f ? (f.busy ? '<p class="mu">Cerco…</p>' : f.err ? '<p style="color:var(--dg);white-space:normal">' + E(f.err) + '</p>' : !f.list.length ? '<p class="mu">Nessun torneo condiviso con questo nome.</p>' :
+    if (!f) { s.fnd = { busy: true, q: '' }; setTimeout(() => window.trFind(true), 0); }
+    return '<div class="card"><h3>Entra in un torneo già creato</h3><p class="mu" style="white-space:normal">Prima di crearne uno nuovo controlla qui: forse un’altra squadra l’ha già creato. Toccalo per entrare.</p>' +
+      '<input id="tr-fq" maxlength="80" placeholder="Cerca per nome o codice" value="' + E((f && f.q) || '') + '" oninput="trFind(true)">' + findList(s.fnd) + '</div>';
+  }
+  function findList(f) {
+    return '<div id="tr-fl" style="max-height:340px;overflow-y:auto;margin-top:8px">' +
+      (f ? (f.busy ? '<p class="mu">Carico i tornei…</p>' : f.err ? '<p style="color:var(--dg);white-space:normal">' + E(f.err) + '</p>' : !f.list.length ? '<p class="mu">' + (f.q ? 'Nessun torneo con questo nome.' : 'Nessun torneo creato finora.') + '</p>' :
         f.list.map(x => '<div class="trk" style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><b>' + E(x.name) + '</b><br><span class="mu">' + x.nteams + (x.nteams === 1 ? ' squadra iscritta' : ' squadre iscritte') + '</span></span><button class="s" onclick="trJoinPick(\'' + E(x.id) + '\')">Entra</button></div>').join('')) : '') + '</div>';
   }
   function shareCard(o) {
