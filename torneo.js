@@ -772,7 +772,10 @@
     const o = clone(cur), name = val('tr-sn');
     if (!name) return toast('Scrivi il nome del torneo.');
     const ren = {}; let lost = 0;
-    const edit = (old, nl) => { if (nl.length === old.length) old.forEach((x, i) => { if (norm(x) !== norm(nl[i])) ren[norm(x)] = nl[i]; }); return nl; };
+    // riga cambiata = nome corretto; ma se il nuovo nome c'era già nel torneo è una squadra spostata, non un nome cambiato
+    const oldAll = new Set(allTeams(cur).map(norm)), newAll = new Set();
+    if (fmtOf(o) === 'ko') lines(val('tr-sT')).forEach(n => newAll.add(norm(n))); else GL(o).forEach(g => lines(val('tr-s' + g)).forEach(n => newAll.add(norm(n))));
+    const edit = (old, nl) => { if (nl.length === old.length) old.forEach((x, i) => { if (norm(x) !== norm(nl[i]) && !oldAll.has(norm(nl[i])) && !newAll.has(norm(x))) ren[norm(x)] = nl[i]; }); return nl; };
     if (fmtOf(o) === 'ko') o.teams = edit(o.teams || [], lines(val('tr-sT')));
     else GL(o).forEach(g => { o.groups[g] = edit(o.groups[g], lines(val('tr-s' + g))); });
     const all = allTeams(o).map(norm);
@@ -1116,9 +1119,15 @@
     const gl = GLn(o), q = qOf(o), seeds = [], out = {};
     const tabs = gl.map(g => standings(o, g));
     const max = Math.max(0, ...tabs.map(t => t.length)), lim = q > 0 ? q : max;
-    for (let pos = 0; pos < lim; pos++) tabs.map(t => t[pos]).filter(Boolean).sort((x, y) => y.pt - x.pt || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf).forEach(r => seeds.push(r.n));
+    const posOf = {};
+    for (let pos = 0; pos < lim; pos++) tabs.map(t => t[pos]).filter(Boolean).sort((x, y) => y.pt - x.pt || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf).forEach(r => { seeds.push(r.n); posOf[r.n] = pos; });
     for (let i = 0; i < ng; i++) out[LET[i]] = [];
-    if ((mode || (gl.length === 1 ? 'blk' : 'snk')) === 'blk') { const per = Math.ceil(seeds.length / ng); seeds.forEach((n, i) => out[LET[Math.min(ng - 1, Math.floor(i / per))]].push(n)); }
+    if ((mode || (gl.length === 1 ? 'blk' : 'snk')) === 'blk') {
+      // girone unico prima: a blocchi in ordine di classifica. Più gironi prima: per posizione, così tutte le quinte stanno
+      // insieme (con 10, 9 e 9 squadre: dalla 1ª alla 5ª di ogni girone nel girone A, dalla 6ª in giù nel B)
+      if (gl.length === 1) { const per = Math.ceil(seeds.length / ng); seeds.forEach((n, i) => out[LET[Math.min(ng - 1, Math.floor(i / per))]].push(n)); }
+      else { const per = Math.ceil(lim / ng); seeds.forEach(n => out[LET[Math.min(ng - 1, Math.floor(posOf[n] / per))]].push(n)); }
+    }
     else seeds.forEach((n, i) => { const row = Math.floor(i / ng), c = i % ng; out[LET[row % 2 ? ng - 1 - c : c]].push(n); });
     Object.keys(out).forEach(g => { out[g] = out[g].join('\n'); });
     return out;
