@@ -76,6 +76,7 @@
     if (i > 0) SK.forEach(k => { v[k] = fs[i - 1][k] != null ? clone(fs[i - 1][k]) : clone(SKD[k]); });
     v.__ph = i; v.__n = n; v.__nf = nf; v.__nx = i < nf - 1;
     v.__lo = i ? (fs[i - 1].from || '') : ''; v.__hi = i < n - 1 ? (fs[i].from || '') : '';
+    Object.defineProperty(v, '__root', { value: o, enumerable: false });   // torneo intero (non salvato, non clonato)
     return v;
   }
   const lastV = o => phView(o, (o.fasi || []).length);
@@ -193,27 +194,75 @@
     }
     return { list: S.matches || [], own: S.tid, all: false, nm: () => null };
   }
-  function appList(o) {
-    const src = srcOf(o), x = src.x, out = [], seen = new Set();
-    if (!hasGroups(o)) return out;
+  // squadre di una partita dell'app con i nomi di questa fase: { h, a, g } se sono nello stesso girone, altrimenti null
+  function pairer(o, src) {
     const gName = n => { for (const g of GL(o)) { const f = o.groups[g].find(y => nn(y) === nn(n)); if (f) return f; } return null; };
     const gOf = n => GL(o).find(g => o.groups[g].some(y => nn(y) === nn(n)));
     const nameOf = tid => {
-      if (tid === src.own && o.mine) return o.mine;
+      if (tid === src.own && o.mine) return gName(o.mine) || o.mine;
       if (!src.all) return null;
       const n = src.nm(tid); return n ? gName(n) : null;
     };
+    return m => {
+      const h = nameOf(m.tid), a = gName(m.opp);
+      if (!h || !a || nn(h) === nn(a) || !gOf(h) || gOf(h) !== gOf(a)) return null;
+      return { h, a, g: gOf(h) };
+    };
+  }
+  const tphOf = m => (m.tph != null && m.tph !== '' ? +m.tph : null);
+  // Più fasi: in quale fase conta una partita dell'app senza fase scelta nella scheda.
+  // Contano solo le fasi in cui le due squadre sono nello stesso girone; tra queste, la fase della data se ha ancora posto
+  // per quella coppia (andata, o andata e ritorno, meno i risultati già inseriti a mano), altrimenti la prima che ha posto.
+  // Così una partita entra nella 2ª fase anche se la fase è stata creata dopo (o la data è di prima).
+  function autoPhase(o, src, m) {
+    const root = o.__root, n = o.__n;
+    if (!root) { const d = m.date || ''; return !d ? n - 1 : ((o.__lo && d < o.__lo) || (o.__hi && d >= o.__hi)) ? -1 : o.__ph; }
+    const dateTo = d => { if (!d) return n - 1; for (let i = n - 1; i > 0; i--) { const v = phView(root, i); if (v.__lo && d >= v.__lo) return i; } return 0; };
+    const V = [], P = [];
+    for (let i = 0; i < n; i++) { V[i] = phView(root, i); P[i] = pairer(V[i], src); }
+    const pk = (p) => [nn(p.h), nn(p.a)].sort().join('|');
+    const me = P.map(f => f(m)), cands = me.map((p, i) => (p ? i : -1)).filter(i => i >= 0);
+    const dp = dateTo(m.date || '');
+    if (cands.length <= 1) return cands.length ? cands[0] : dp;
+    // tutte le partite dell'app tra le stesse due squadre, in ordine di data, una sola volta
+    const key0 = pk(me[cands[0]]), same = [], seen = new Set();
+    src.list.forEach(q => {
+      if (!src.all && q.tid !== S.tid) return;
+      if (!src.x && norm(q.tourn) !== norm(o.name)) return;
+      if (q.ph && q.ph !== 'G') return;
+      const p = P[cands[0]](q); if (!p || pk(p) !== key0) return;
+      const k = (q.date || '') + '|' + (q.time || ''); if (seen.has(k)) return; seen.add(k);
+      same.push(q);
+    });
+    same.sort((p, q) => ((p.date || '') + (p.time || '') < (q.date || '') + (q.time || '') ? -1 : 1));
+    const cap = {};
+    cands.forEach(i => { cap[i] = legsOf(V[i]) - (V[i].res || []).filter(r => [nn(r.h), nn(r.a)].sort().join('|') === key0).length; });
+    let res = dp;
+    for (const q of same) {
+      let f = tphOf(q);
+      if (f == null) {
+        const d = dateTo(q.date || ''), open = cands.filter(i => cap[i] > 0), p = P[d] && P[d](q);
+        // stessa partita già scritta a mano nella fase della data (stesso punteggio): resta lì
+        const dup = q.played && p && (V[d].res || []).some(r => (nn(r.h) === nn(p.h) && nn(r.a) === nn(p.a) && +r.gh === +q.gf && +r.ga === +q.ga) || (nn(r.h) === nn(p.a) && nn(r.a) === nn(p.h) && +r.gh === +q.ga && +r.ga === +q.gf));
+        if (dup) { if (q === m || ((q.date || '') === (m.date || '') && (q.time || '') === (m.time || ''))) { res = d; break; } continue; }
+        f = open.includes(d) ? d : open.length ? open[0] : (cands.includes(d) ? d : cands[cands.length - 1]);
+      }
+      if (cap[f] != null) cap[f]--;
+      if (q === m || ((q.date || '') === (m.date || '') && (q.time || '') === (m.time || ''))) { res = f; break; }
+    }
+    return res;
+  }
+  function appList(o) {
+    const src = srcOf(o), x = src.x, out = [], seen = new Set();
+    if (!hasGroups(o)) return out;
+    const pair = pairer(o, src);
     src.list.forEach(m => {
       if (!src.all && m.tid !== S.tid) return;
       if (!x && norm(m.tourn) !== norm(o.name)) return;
       if (m.ph && m.ph !== 'G') return;   // ottavi, quarti, finali…: non contano nella classifica del girone
-      if (o.__n > 1 && m.tph != null && m.tph !== '') { if (+m.tph !== o.__ph) return; }   // fase scelta nella scheda della partita
-      else if (o.__n > 1) {                // più fasi: ogni partita conta nella fase in cui è stata giocata
-        const d = m.date || '';
-        if (!d ? o.__ph !== o.__n - 1 : ((o.__lo && d < o.__lo) || (o.__hi && d >= o.__hi))) return;
-      }
-      const h = nameOf(m.tid), a = gName(m.opp);
-      if (!h || !a || nn(h) === nn(a) || gOf(h) !== gOf(a)) return;
+      const p = pair(m); if (!p) return;
+      if (o.__n > 1) { const f = tphOf(m); if ((f != null ? f : autoPhase(o, src, m)) !== o.__ph) return; }   // fase scelta nella scheda, altrimenti automatica
+      const h = p.h, a = p.a, gOf = () => p.g;
       const key = [nn(h), nn(a)].sort().join('|') + '|' + (m.date || '');
       if (seen.has(key)) return; seen.add(key);
       out.push({ h, a, gh: +m.gf || 0, ga: +m.ga || 0, played: !!m.played, date: m.date || '', time: m.time || '', g: gOf(h), auto: true, dn: m.ph === 'G' ? (+m.dn || 0) : 0 });
