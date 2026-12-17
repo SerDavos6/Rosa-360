@@ -232,9 +232,10 @@ begin
   perform set_config('rosa.admin', 'on', true);
   if p_op = 'delete' then
     delete from docs where collection = p_c and id = p_id;
-  elsif p_op = 'set' or old is null then
-    insert into docs (collection, id, data) values (p_c, p_id, coalesce(p_data, '{}'::jsonb))
-    on conflict (collection, id) do update set data = excluded.data;
+  elsif old is null then
+    insert into docs (collection, id, data) values (p_c, p_id, coalesce(p_data, '{}'::jsonb));
+  elsif p_op = 'set' then
+    update docs set data = coalesce(p_data, '{}'::jsonb) where collection = p_c and id = p_id;
   else
     update docs set data = data || coalesce(p_data, '{}'::jsonb) where collection = p_c and id = p_id;
   end if;

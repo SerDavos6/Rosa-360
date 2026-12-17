@@ -181,6 +181,16 @@ function admDb(tid){const MAP={teams:1,members:1,matches:1,requests:1},
     if('uid' in d&&(d.uid===S.uid||d.uid==='altro'))return{...d,uid:o[id]??null};return d},
   w=async(c,id,op,data)=>{if(!MAP[c])return;const{id:_,...rest}=data||{};
     const r=await S.adm.rpc.call(sb,'admin_doc_write',{p_tid:tid,p_c:c,p_id:id,p_op:op,p_data:op==='delete'?null:fix(c,id,rest)});
-    if(r.error){toast('Correzione non salvata: '+(r.error.message||''));throw r.error}};
+    if(r.error){const m=/admin_doc_write|function|schema cache/i.test(r.error.message||'')?'riesegui su Supabase il file pannello-admin.sql aggiornato':(r.error.message||'errore');
+      const e=document.querySelector('#admv span');if(e){e.textContent='Non salvato: '+m;e.parentNode.style.borderColor='var(--dg)'}
+      setTimeout(()=>toast('Correzione non salvata: '+m),50);throw r.error}
+    // niente aggiornamenti in tempo reale in questa modalità: la copia sullo schermo si aggiorna qui
+    const K={teams:'teams',members:'members',matches:'matches',requests:'reqs'}[c],L=S[K]||[],i=L.findIndex(x=>x.id===id);
+    if(op==='delete')S[K]=L.filter(x=>x.id!==id);
+    else if(op==='set'){const n={id,...rest};S[K]=i<0?[...L,n]:L.map((x,j)=>j===i?n:x)}
+    else if(i>=0)Object.assign(L[i],rest);else S[K]=[...L,{id,...rest}];
+    if(c==='matches'&&typeof pevFix==='function')pevFix(S.matches);
+    setTimeout(()=>{try{render()}catch(e){}},0);
+    const e=document.querySelector('#admv span');if(e&&/^Non salvato/.test(e.textContent)){e.textContent='Salvato ✓ · modifichi '+(S.adm.name||'');e.parentNode.style.borderColor=''}};
   return{doc:p=>{const[c,id]=String(p).split('/');return{set:d=>w(c,id,'set',d),update:d=>w(c,id,'merge',d),delete:()=>w(c,id,'delete'),onSnapshot:()=>()=>{}}},
     collection:()=>({onSnapshot:()=>()=>{}})}}
