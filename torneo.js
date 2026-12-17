@@ -543,34 +543,31 @@
     const o = Tr(), t = team(); if (!o || !t || o.sh || o.id === 'legacy') return;
     shareNow(o, t, false);
   };
-  // Torneo condiviso: i risultati scritti a mano della mia squadra (di prima che si registrasse) diventano sue partite,
-  // così compaiono tra le partite passate della Home. Solo quelli che non ci sono già (stessa fase e stesso avversario).
-  // La data non è nel risultato: si usa l'inizio della fase (o il giorno prima della fase dopo); si corregge dalla scheda.
-  const IMPD = new Set();
-  function importMine(root) {
-    const t = team(); if (!t || X() || !root.sh || !root.mine || IMPD.has(root.sh) || !SH[root.sh] || !SH[root.sh].data) return;
-    IMPD.add(root.sh);
-    const n = 1 + (root.fasi || []).length, me = nn(root.mine), today = new Date().toISOString().slice(0, 10), src = srcOf(phView(root, 0));
-    const mine = (S.matches || []).filter(m => m.tid === t.id && norm(m.tourn) === norm(root.name) && grpM(m));
-    const out = [];
-    for (let i = 0; i < n; i++) {
-      const v = phView(root, i);
-      const phOf = m => { const f = tphOf(m); return f != null ? f : (n > 1 ? autoPhase(v, src, m) : 0); };
-      const have = {}; mine.forEach(m => { if (phOf(m) === i) have[nn(m.opp)] = (have[nn(m.opp)] || 0) + 1; });
-      const pair = pairer(v, src);
-      const used = {}; mine.forEach(m => { if (phOf(m) === i) { const p = pair(m); if (p) used[nn(p.a)] = (used[nn(p.a)] || 0) + 1; } });
-      const d0 = v.__lo || (v.__hi ? new Date(new Date(v.__hi).getTime() - 864e5).toISOString().slice(0, 10) : today);
-      (v.res || []).forEach(r => {
-        const home = nn(r.h) === me, away = nn(r.a) === me; if (!home && !away) return;
-        const opp = home ? r.a : r.h, k = nn(opp);
-        if ((used[k] || 0) > 0 || (have[k] || 0) > 0) { if (used[k]) used[k]--; else have[k]--; return; }
-        out.push({ tid: t.id, opp, tourn: root.name, played: true, gf: home ? +r.gh : +r.ga, ga: home ? +r.ga : +r.gh, date: r.date || d0, time: '', location: '', field: '',
-          ph: r.dn ? 'G' : '', dn: r.dn ? +r.dn : 0, phx: '', tph: n > 1 ? i : '', inh: false, size: '', oppLogo: '', present: [], stats: {}, fromTour: true });
-      });
-    }
-    if (!out.length) return;
-    Promise.all(out.map(m => Promise.resolve(S.db.doc('matches/' + newId() + newId()).set(m)).catch(() => null)))
-      .then(() => toast(out.length + (out.length === 1 ? ' risultato del torneo aggiunto' : ' risultati del torneo aggiunti') + ' alle partite della squadra', true));
+  // Amministratore: collega a mano un nome del torneo condiviso a una squadra registrata (quando il nome è diverso).
+  // I nomi uguali li collega da solo il database, che mette anche il torneo nella sua scheda e crea le partite dai risultati a mano.
+  let ADMT = null;
+  const admTeams = () => { if (ADMT === null) { ADMT = []; rpc('fan_teams', {}).then(r => { ADMT = Array.isArray(r.data) ? r.data.filter(x => x && x.id && x.name) : []; R(); }); } return ADMT; };
+  window.trAdmLink = (code, i) => {
+    const o = Tr(); if (!o || o.sh !== code) return;
+    const name = (document.getElementById('tr-al' + i) || {}).dataset.n, tid = val('tr-al' + i);
+    if (!name || !tid) return toast('Scegli la squadra registrata.');
+    linkOne(o, name, tid, false);
+  };
+  // il resto (torneo nella sua scheda, partite dai risultati a mano) lo fa il database: stour_sync in tornei-condivisi.sql
+  async function linkOne(o, name, tid, quiet) {
+    const call = (f, a) => (S.adm ? S.adm.rpc.call(sb, f, a) : rpc(f, a));
+    const r = await call('stour_join', { p_id: o.sh, p_tid: tid, p_name: name });
+    if (r.error) { if (!quiet) toast('Non riuscito: ' + rpcErr(r.error)); return; }
+    if (!quiet) toast('«' + name + '» collegata', true);
+    shLoad(o.sh, true);
+  }
+  function admLinkCard(o) {
+    if (!S.isAdmin || !o.sh || X()) return '';
+    const c = SH[o.sh] || {}, links = (c.data && c.data.links) || {}, names = allTeams(o).filter(n => !links[n]), reg = admTeams();
+    if (!names.length) return '';
+    const opts = n => '<option value="">Squadra registrata…</option>' + reg.map(t => '<option value="' + E(t.id) + '"' + (nn(t.name) === nn(n) ? ' selected' : '') + '>' + E(t.name) + '</option>').join('');
+    return '<div class="card"><b>Collega le squadre registrate (amministratore)</b><p class="mu" style="white-space:normal">Collega un nome del torneo alla sua squadra registrata: il torneo compare nella sua scheda Torneo, le sue partite entrano da sole e i risultati scritti a mano vanno nella sua Home.</p>' +
+      names.map((n, i) => '<div class="row" style="align-items:center;margin-top:8px"><span style="flex:1;min-width:0"><b>' + E(n) + '</b></span><select id="tr-al' + i + '" data-n="' + E(n) + '" style="flex:1.4">' + opts(n) + '</select><button class="s" onclick="trAdmLink(\'' + E(o.sh) + '\',' + i + ')">Collega</button></div>').join('') + '</div>';
   }
   // Ogni torneo è condiviso da solo (Manu, 17 dic 2026): chi ha i poteri apre la scheda Torneo e quelli non ancora condivisi
   // passano nel database comune. Un tentativo per torneo a sessione; se la funzione nel database manca, resta com'è.
@@ -1465,7 +1462,7 @@
         s.id = list[0].id; s.v = hasGroups(list[0]) ? 'g' : 'b';
       }
     }
-    if (!x && mgr) { autoShare(list); list.forEach(q => { try { importMine(q); } catch (e) { console.error(e); } }); }
+    if (!x && mgr) autoShare(list);   // collegamenti e partite dai risultati a mano: li fa il database da solo (stour_sync)
     const comps = x ? '' : '<div class="tcps">' + list.map(o => compCard(o, o.id === s.id)).join('') + (mgr ? '<button class="tcp add" onclick="trNew()">' + ic('plus') + '<b>Nuovo</b></button>' : '') + '</div>';
     const o = T(), root = Tr();
     if (!o) return back + '<div class="card mu">Torneo non disponibile.</div>';
@@ -1503,7 +1500,7 @@
             '<label for="tr-s' + g + '">' + (gl.length > 1 ? 'Squadre del girone ' + g + ' (una per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-s' + g + '" rows="6" style="width:100%">' + E(o.groups[g].join('\n')) + '</textarea>').join('')) +
         '<p class="mu" style="white-space:normal">Per correggere il nome di una squadra cambia la riga senza spostarla: i suoi risultati restano. Per aggiungere una squadra che si iscrive dopo, aggiungi una riga. Se togli righe, i risultati di quelle squadre vengono eliminati. Se cambi il nome del torneo, ricordati di usare lo stesso nome nelle partite della squadra.</p><p><button class="p" onclick="trSaveSettings()">Salva modifiche</button></p></div>' +
         mineSel + (o.__ph > 0 && o.__ph === o.__n - 1 ? '<div class="card"><p style="margin:0"><button class="d" onclick="trDelPh()">Elimina ' + phLa(o, o.__ph) + '</button></p></div>' : '') +
-        shareCard(o) + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">' + (o.sh ? 'Esci dal torneo condiviso' : 'Elimina il torneo') + '</button></p></div>';
+        shareCard(o) + admLinkCard(o) + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">' + (o.sh ? 'Esci dal torneo condiviso' : 'Elimina il torneo') + '</button></p></div>';
     } else body = groupsView(o, mgr, v);
     return back + (x ? '<h1 style="margin:4px 2px 12px">' + E(o.name) + '</h1>' : hd + comps) + tabs + phs + body;
   }
