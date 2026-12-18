@@ -141,6 +141,28 @@
     Object.keys(links).forEach(n => { out[norm(n)] = (c.teams || []).find(t => t.id === links[n]) || { id: links[n] }; });
     return out;
   }
+  // stemmi delle squadre del torneo: la propria, quelle registrate collegate, poi l'ultimo logo usato per quell'avversario nelle partite
+  let LGM = null;
+  function lgMap(o) {
+    const m = {}, put = (n, l) => { const k = nn(n); if (k && l && safeSrc(l) && !m[k]) m[k] = l; };
+    try {
+      const t = team(); if (t && o.mine) put(o.mine, t.logo); if (t) put(t.name, t.logo);
+      const L = shLinked(o); Object.keys(L).forEach(k => { if (L[k] && L[k].logo && safeSrc(L[k].logo)) m[nn(k)] = m[nn(k)] || L[k].logo; });
+      (S.teams || []).forEach(x => put(x.name, x.logo));
+      const ms = (srcOf(o).list || []).concat(S.matches || []).filter(x => x && x.oppLogo).sort((a, b) => (b.date || '') < (a.date || '') ? -1 : 1);
+      ms.forEach(x => put(x.opp, x.oppLogo));
+    } catch (e) { }
+    Object.defineProperty(m, '__o', { value: o });
+    return m;
+  }
+  const lgFor = o => { if (!LGM || LGM.__o !== o) LGM = lgMap(o); };
+  const HUE = n => { let h = 0; String(n || '').split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) % 360; }); return h; };
+  const tIni = n => String(n || '?').replace(/[^A-Za-z0-9À-ÿ ]/g, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  function tCr(n) {
+    if (!n) return '<span class="tcr" style="background:var(--bd);color:var(--mu)">?</span>';
+    const l = LGM && LGM[nn(n)], src = l && safeSrc(l);
+    return src ? '<img class="tcr" loading="lazy" decoding="async" src="' + src + '" alt="">' : '<span class="tcr" style="background:hsl(' + HUE(nn(n)) + ' 45% 38%)" aria-hidden="true">' + E(tIni(n)) + '</span>';
+  }
   // Tr() = il torneo intero; T() = la fase scelta (o quella in corso)
   const Tr = () => {
     const x = X(); if (x) return isTour(x.o) ? (x.o.sh ? shObj(x.o, x.o.id || 'ext', null) : x.o) : null;   // dalla ricerca: anche un torneo condiviso
@@ -957,7 +979,29 @@
     '.trt th:first-child{width:30px}.trt td.l,.trt th.l{padding-left:10px}'+
     '.tz.z1{background:#c9a227;color:#14171f}.tz.z2{background:#a0643c;color:#fff}.tz.z3{background:#3b82c4;color:#fff}.tz.z4{background:#7c5cc4;color:#fff}' +
     '.tzl{display:flex;flex-wrap:wrap;gap:6px 14px;margin:2px 4px 10px;font-size:12px;color:var(--mu)}.tzl span{display:flex;align-items:center;gap:6px}.tzl .tz{display:inline-block;width:10px;height:10px;border-radius:3px}' +
-    '.tqui{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--ac2,rgba(11,122,67,.12));margin:8px 0 4px;white-space:normal}.tqui .ic{flex:none;color:var(--acf)}';
+    '.tqui{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--ac2,rgba(11,122,67,.12));margin:8px 0 4px;white-space:normal}.tqui .ic{flex:none;color:var(--acf)}' +
+    // stemmi nei tornei: logo vero se c'è, altrimenti iniziali su un colore fisso per nome
+    '.tcr{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 11px/1 var(--num);color:#fff;letter-spacing:.02em;overflow:hidden}img.tcr{object-fit:contain;background:#fff;padding:2px;box-sizing:border-box}' +
+    // Partite "Tabellino": casa a sinistra, ospite a destra, punteggio al centro (dic 2026, scelta di Manu)
+    '.tsb{display:grid;grid-template-columns:minmax(0,1fr) 30px 74px 30px minmax(0,1fr);align-items:center;gap:6px;padding:11px 0;border-bottom:1px solid var(--bd)}.tsb:last-child{border-bottom:0}' +
+    '.tsb .n{font-weight:600;font-size:13.5px;line-height:1.15;overflow-wrap:anywhere}.tsb .n.h{text-align:right}.tsb .n.w{font-weight:800}.tsb .n.l{color:var(--mu)}' +
+    '.tsb .sc{font:700 21px/1.2 var(--num);text-align:center;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:3px 0;letter-spacing:.06em;white-space:nowrap}.tsb .sc.tbd2{font-size:14px;color:var(--mu);letter-spacing:0}' +
+    '.tsb.me{background:linear-gradient(90deg,color-mix(in srgb,var(--acf) 14%,transparent),transparent 60%);margin:0 -14px;padding:11px 14px 11px 11px;border-left:3px solid var(--acf)}' +
+    '.tsb .sbd{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;color:var(--mu);font-size:11.5px;text-align:center}.tsb .sbd{margin-top:2px}.tsb .sbd button{min-height:32px;padding:4px 12px;font-size:12px;border-radius:9px}' +
+    '@media (max-width:360px){.tsb{grid-template-columns:minmax(0,1fr) 24px 62px 24px minmax(0,1fr);gap:4px}.tsb .tcr{width:24px;height:24px;font-size:9px}.tsb .sc{font-size:18px}}' +
+    '.tdh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0 6px;border-bottom:1px solid var(--bd)}.tdh b{font:italic 700 15px var(--num);text-transform:uppercase;letter-spacing:.05em}' +
+    '.tpill{flex:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,#34d399 18%,transparent);color:#10b981}.tpill.no{background:color-mix(in srgb,var(--dg) 18%,transparent);color:var(--dg)}' +
+    '.tups{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px 4px;padding:0 14px 6px}.tups::-webkit-scrollbar{display:none}' +
+    '.tup{flex:0 0 180px;background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:5px}.tup .t{font:700 11px var(--num);letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}' +
+    '.tup .r{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;min-width:0}.tup .r span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tup .tcr{width:24px;height:24px;font-size:9px}.tup .vs{font:italic 700 11px var(--num);opacity:.6;padding-left:32px}' +
+    '.tup.me{background:linear-gradient(160deg,color-mix(in srgb,var(--acf) 90%,#fff),color-mix(in srgb,var(--acf) 70%,#000));color:var(--on);border-color:transparent}.tup.me .t{color:inherit;opacity:.75}' +
+    // Tabellone "TV": stemmi, gol del vincente evidenziati, percorso della propria squadra colorato, finale con coppa
+    '.tbc{width:188px}.tbx{background:linear-gradient(180deg,color-mix(in srgb,var(--tx) 3%,var(--sf)),var(--sf));border-radius:14px;box-shadow:0 10px 24px -16px rgba(0,0,0,.6)}' +
+    '.tbx .tbr2{padding:6px 8px;gap:7px}.tbx .tbr2>.tcr{flex:none;width:20px;height:20px;font-size:8px}.tbx .tbr2 b{font-size:16px;min-width:22px;text-align:center;border-radius:6px;padding:0 3px}' +
+    '.tbx .tw{background:color-mix(in srgb,var(--acf) 8%,transparent)}.tbx .tw b{background:var(--acf);color:var(--on)}.tbx .tpe{font-size:10px;color:var(--mu);text-align:center;padding:2px 6px 3px;border-top:1px solid var(--bd)}' +
+    '.tbc .tbt{font:italic 700 13px var(--num);letter-spacing:.1em}' +
+    '.tbc:not(:last-child) .tbm.go::after,.tbc:not(:first-child) .tbm.gi::before{border-color:var(--acf);opacity:1}' +
+    '.tbx.cup{border-color:var(--acf);box-shadow:0 0 30px -8px color-mix(in srgb,var(--acf) 70%,transparent)}.tbc .tbt.tcup{color:var(--acf);display:flex;align-items:center;justify-content:center;gap:5px}.tcup .ic{width:15px;height:15px}';
   document.head.appendChild(css);
 
   // zona di arrivo in classifica: Memorial 1ª–4ª Gold-Silver, 5ª–8ª Bronze-Copper; negli altri tornei le qualificate
@@ -1126,7 +1170,7 @@
             : [{ t: 'Quarti', keys: [q + '1', q + '4', q + '2', q + '3'] }, { t: 'Semifinali', keys: ['S' + c + 'off1', 'S' + c + 'off2'] }, { t: 'Finale', keys: ['F' + c + 'off'] }];
         } else if (n) {
           const gs = /^OGS/.test(k);
-          extra = '<div style="max-width:260px">' + boxHtml(n, o, 'trHomeSel') + '</div><p class="mu" style="white-space:normal;margin:6px 0 4px">' + (gs ? 'Chi vince va nel tabellone Gold, chi perde nel Silver.' : 'Chi vince va nel tabellone Bronze, chi perde nel Copper.') + '</p>';
+          extra = '<div style="max-width:260px">' + boxHtml(n, o, 'trHomeSel', true) + '</div><p class="mu" style="white-space:normal;margin:6px 0 4px">' + (gs ? 'Chi vince va nel tabellone Gold, chi perde nel Silver.' : 'Chi vince va nel tabellone Bronze, chi perde nel Copper.') + '</p>';
           c = 'OT';
         }
       } else {
@@ -1270,7 +1314,9 @@
   }
 
   function groupsView(o, mgr, part) {
+    lgFor(o);
     const gl = GLn(o), s = st(), g = gl.includes(s.g) ? s.g : (gl[0] || 'A'), done = gdone(o, g), multi = gl.length > 1, two = legsOf(o) === 2;
+    const meN = nn(o.mine || (team() && team().name)), isMe = r => !!meN && (nn(r.h) === meN || nn(r.a) === meN);
     const chips = multi ? '<div class="csl">' + gl.map(x => '<button class="chip' + (x === g ? ' on' : '') + '" onclick="trGo(null,\'' + x + '\')">' + E(gL(o, x)) + '</button>').join('') + '</div>' : '';
     const nxt = o.__nx ? phAlla(o, o.__ph + 1) : 'alla fase finale', goOn = hasKo(o) || o.__nx;
     const cut = fmtOf(o) === 'memorial' ? 'Le prime 4 vanno agli ottavi Gold-Silver, dalla 5ª all’8ª agli ottavi Bronze-Copper. ' : (qOf(o) ? 'Le prime ' + qOf(o) + ' passano ' + nxt + '. ' : '');
@@ -1288,13 +1334,16 @@
       '<div class="row" style="margin-top:8px"><input id="tr-dn" type="number" min="1" max="99" inputmode="numeric" placeholder="Giornata (facoltativa)"' + iv('dn') + '></div><p style="margin:10px 0 0"><button class="p" onclick="trAddRes()">' + (ed ? 'Salva modifica' : 'Salva risultato') + '</button>' + (ed ? ' <button class="s" onclick="trEdCancel()">Annulla</button>' : '') + '</p>' +
       '<p class="mu" style="white-space:normal">' + (two ? 'Andata e ritorno: la stessa coppia con casa e ospite invertiti è un’altra partita; se esiste già lo stesso incontro, viene sostituito.' : 'Se esiste già il risultato di quella coppia, viene sostituito (si gioca solo l’andata).') + '</p></div>' : '';
     const up = appList(o).filter(r => !r.played && r.g === g).sort((p, q) => (p.date + p.time) < (q.date + q.time) ? -1 : 1);
-    const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · ' + E(gL(o, g)) : '') + '</h2><div class="card">' + up.map(r => '<div class="trk"><div class="tm"><span>' + E(r.h) + '</span></div><div class="tm"><span>' + E(r.a) + '</span></div><span class="mu">' + E([dmy(r.date), r.time].filter(Boolean).join(' · ') || 'data da definire') + '</span></div>').join('') + '</div>' : '';
+    const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · ' + E(gL(o, g)) : '') + '</h2><div class="tups">' + up.map(r => '<div class="tup' + (isMe(r) ? ' me' : '') + '"><span class="t">' + E([r.dn ? 'G' + r.dn : '', dmy(r.date), r.time].filter(Boolean).join(' · ') || 'data da definire') + '</span>' +
+      '<span class="r">' + tCr(r.h) + '<span>' + E(r.h) + '</span></span><span class="vs">vs</span><span class="r">' + tCr(r.a) + '<span>' + E(r.a) + '</span></span></div>').join('') + '</div>' : '';
     const list = gres(o, g).sort((p, q) => (q.date || '') < (p.date || '') ? -1 : (q.date || '') > (p.date || '') ? 1 : 0), man = o.res || [];
     const per = Math.max(1, Math.floor(names.length / 2));
     const rowH = r => {
       const i = r.auto ? -1 : man.findIndex(x => x.h === r.h && x.a === r.a && x.gh === r.gh && x.ga === r.ga);
-      return '<div class="trk"><div class="tm"><span>' + E(r.h) + '</span><b>' + r.gh + '</b></div><div class="tm"><span>' + E(r.a) + '</span><b>' + r.ga + '</b></div>' +
-        (r.auto ? '<span class="mu">' + (r.date ? dmy(r.date) + ' · ' : '') + 'dalle partite dell’app</span>' : (mgr && i >= 0 ? '<span style="display:flex;gap:6px"><button class="s" onclick="trEditRes(' + i + ')">Modifica</button><button class="s" onclick="trDelRes(' + i + ')">Elimina</button></span>' : '')) + '</div>';
+      const cl = (x, y) => x > y ? ' w' : x < y ? ' l' : '';
+      const sub = r.auto ? '<span>' + (r.date ? dmy(r.date) + ' · ' : '') + 'dalle partite dell’app</span>' : (mgr && i >= 0 ? '<button class="s" onclick="trEditRes(' + i + ')">Modifica</button><button class="s" onclick="trDelRes(' + i + ')">Elimina</button>' : (r.date ? '<span>' + dmy(r.date) + '</span>' : ''));
+      return '<div class="tsb' + (isMe(r) ? ' me' : '') + '"><span class="n h' + cl(r.gh, r.ga) + '">' + E(r.h) + '</span>' + tCr(r.h) + '<span class="sc">' + r.gh + ' – ' + r.ga + '</span>' + tCr(r.a) + '<span class="n' + cl(r.ga, r.gh) + '">' + E(r.a) + '</span>' +
+        (sub ? '<div class="sbd">' + sub + '</div>' : '') + '</div>';
     };
     const byDn = {}; list.forEach(r => { (byDn[r.dn || 0] = byDn[r.dn || 0] || []).push(r); });
     const maxDn = Math.max(0, ...Object.keys(byDn).map(Number));
@@ -1304,10 +1353,10 @@
     const dchips = dkeys.length ? '<div class="csl">' + ['all'].concat(dkeys).map(k => '<button class="chip' + (k === sel ? ' on' : '') + '" onclick="trDn(\'' + k + '\')">' + (k === 'all' ? 'Tutte' : (k === 0 ? 'Senza n.' : 'G' + k + (incomplete(k) ? ' !' : ''))) + '</button>').join('') + '</div>' : '';
     const dayBlock = d => {
       const arr = byDn[d] || [];
-      if (d === 0) return '<div style="margin-top:10px"><b>' + (maxDn ? 'Senza numero di giornata' : 'Risultati') + '</b> <span class="mu">' + arr.length + ' partite</span></div>' + arr.map(rowH).join('');
+      if (d === 0) return '<div class="tdh"><b>' + (maxDn ? 'Senza giornata' : 'Risultati') + '</b><span class="mu">' + arr.length + ' partite</span></div>' + arr.map(rowH).join('');
       const miss = arr.length < per, senza = names.filter(n => !arr.some(r => nn(r.h) === nn(n) || nn(r.a) === nn(n)));
-      return '<div style="margin-top:10px"><b>Giornata ' + d + '</b> <span class="' + (miss ? '' : 'mu') + '" style="' + (miss ? 'color:var(--dg);font-weight:700' : '') + '">' + arr.length + '/' + per + ' partite</span>' +
-        (miss && senza.length && senza.length < names.length ? '<div class="mu" style="white-space:normal">Senza risultato: ' + senza.map(E).join(', ') + '</div>' : '') + '</div>' + arr.map(rowH).join('');
+      return '<div class="tdh"><b>Giornata ' + d + '</b><span class="tpill' + (miss ? ' no' : '') + '">' + arr.length + '/' + per + (miss ? '' : ' ✓') + '</span></div>' +
+        (miss && senza.length && senza.length < names.length ? '<div class="mu" style="white-space:normal;padding-top:6px">Senza risultato: ' + senza.map(E).join(', ') + '</div>' : '') + arr.map(rowH).join('');
     };
     const shown = !dkeys.length ? [0] : (sel === 'all' ? dkeys : [sel]);
     const lstBody = shown.map(dayBlock).join('');
@@ -1370,8 +1419,15 @@
   window.trSx = (i, x) => { const s = st(); (s.sx = s.sx || {})[i] = x; };
 
   // riquadro di una partita nel tabellone
-  function boxHtml(n, o, act) {
+  // il percorso della propria squadra: entra in questa partita (gi) e, se non l'ha persa, esce verso la successiva (go)
+  const pathCls = (n, o) => {
+    const me = norm(o.mine); if (!n || !me) return '';
+    const inM = (n.h && norm(n.h) === me) || (n.a && norm(n.a) === me); if (!inM) return '';
+    return ' gi' + (!n.w || norm(n.w) === me ? ' go' : '');
+  };
+  function boxHtml(n, o, act, ttl, cup) {
     if (!n) return '';
+    lgFor(o);
     const r = n.r, sel = st().sel === n.key, me = norm(o.mine);
     // etichette brevi per i posti ancora da decidere (quella completa resta nel tooltip e nel dettaglio)
     const sh = l => String(l || '').replace(/^Vincente /, 'Vinc. ').replace(/^Perdente /, 'Perd. ').replace(/ (Gold|Silver|Bronze|Copper)$/, '').replace(/ (Play Off|Play Out)/, '')
@@ -1379,18 +1435,21 @@
     const row = (x, lab, g, p) => {
       const win = n.w && x && n.w === x, lose = n.w && x && n.w !== x;
       const cls = (x ? '' : 'tph') + (win ? ' tw' : '') + (lose ? ' tlo' : '') + (x && me && norm(x) === me ? ' tmine' : '');
-      return '<div class="tbr2 ' + cls + '"><span title="' + E(x || lab) + '">' + E(x || sh(lab)) + '</span><b>' + (n.bye || g == null ? '' : g) + (p != null ? ' <span class="tpk">(' + p + ')</span>' : '') + '</b></div>';
+      return '<div class="tbr2 ' + cls + '">' + tCr(x) + '<span title="' + E(x || lab) + '">' + E(x || sh(lab)) + '</span><b>' + (n.bye ? '' : g == null ? '–' : g) + '</b></div>';
     };
+    const pens = r && r.ph != null ? '<div class="tpe">rigori ' + r.ph + '–' + r.pa + '</div>' : '';
     const mine = me && ((n.h && norm(n.h) === me) || (n.a && norm(n.a) === me));
-    return '<button class="tbx' + (sel ? ' on' : '') + (mine ? ' me' : '') + '" onclick="' + (act || 'trSel') + '(\'' + n.key + '\')" aria-label="' + E(n.title) + '">' +
-      '<div class="tbn">' + E(String(n.title).replace(/ (Gold|Silver|Bronze|Copper)$/, '').replace(/ (Play Off|Play Out)/, '').replace(/ (Gold-Silver|Bronze-Copper)$/, '').replace(/^.* · partita /, 'Partita ')) + (n.two ? ' A/R' : '') + '</div>' + row(n.h, n.hl, r ? r.gh : null, r ? r.ph : null) + row(n.a, n.al, r ? r.ga : null, r ? r.pa : null) + '</button>';
+    const tn = ttl ? E(String(n.title).replace(/ (Gold|Silver|Bronze|Copper)$/, '').replace(/ (Play Off|Play Out)/, '').replace(/ (Gold-Silver|Bronze-Copper)$/, '').replace(/^.* · partita /, 'Partita ')) + (n.two ? ' A/R' : '') : (n.two ? 'Andata e ritorno' : '');
+    return '<button class="tbx' + (sel ? ' on' : '') + (mine ? ' me' : '') + (cup ? ' cup' : '') + '" onclick="' + (act || 'trSel') + '(\'' + n.key + '\')" aria-label="' + E(n.title) + '">' +
+      (tn ? '<div class="tbn">' + tn + '</div>' : '') + row(n.h, n.hl, r ? r.gh : null, r ? r.ph : null) + row(n.a, n.al, r ? r.ga : null, r ? r.pa : null) + pens + '</button>';
   }
   // cols: [{ t: titolo del turno, keys: [...] }], ogni turno ha metà partite del precedente, in ordine (la partita j nasce da 2j e 2j+1)
   let brI = 0;
   function bracketHtml(cols, N, o, act) {
     const i = act ? -1 : brI++;
-    return '<div class="tbr"' + (act ? '' : ' data-bi="' + i + '" onscroll="trSx(' + i + ',this.scrollLeft)"') + '>' + cols.map(c => '<div class="tbc"><div class="tbt">' + E(c.t) + '</div><div class="tbl' + (c.keys.length === 1 ? ' one' : '') + '">' +
-      c.keys.map(k => '<div class="tbm">' + boxHtml(N[k], o, act) + '</div>').join('') + '</div></div>').join('') + '</div>';
+    const fin = ci => ci === cols.length - 1 && cols[ci].keys.length === 1 && /^Finale/i.test(cols[ci].t || '');
+    return '<div class="tbr"' + (act ? '' : ' data-bi="' + i + '" onscroll="trSx(' + i + ',this.scrollLeft)"') + '>' + cols.map((c, ci) => '<div class="tbc"><div class="tbt' + (fin(ci) ? ' tcup' : '') + '">' + (fin(ci) ? ic('trophy') + ' ' : '') + E(c.t) + '</div><div class="tbl' + (c.keys.length === 1 ? ' one' : '') + '">' +
+      c.keys.map(k => '<div class="tbm' + pathCls(N[k], o) + '">' + boxHtml(N[k], o, act, false, fin(ci)) + '</div>').join('') + '</div></div>').join('') + '</div>';
   }
   const restoreScroll = () => setTimeout(() => {
     const sx = st().sx || {};
@@ -1418,13 +1477,13 @@
     brI = 0; restoreScroll();
     const pend = GLn(o).filter(g => !gdone(o, g));
     const note = pend.length ? '<p class="mu" style="white-space:normal">Gironi non ancora conclusi: ' + pend.join(', ') + '. Le squadre compaiono qui quando il girone ha tutte le partite inserite.</p>' : '';
-    const pen = '<p class="mu" style="white-space:normal">Parità dopo i tempi regolamentari: calci di rigore' + (fmtOf(o) === 'memorial' ? ' (5 a testa). Le semifinali si giocano con andata e ritorno: conta la somma dei gol e, se è in parità, i rigori alla fine del ritorno' : '') + '. I rigori sono tra parentesi.</p>';
+    const pen = '<p class="mu" style="white-space:normal">Parità dopo i tempi regolamentari: calci di rigore' + (fmtOf(o) === 'memorial' ? ' (5 a testa). Le semifinali si giocano con andata e ritorno: conta la somma dei gol e, se è in parità, i rigori alla fine del ritorno' : '') + '. I rigori sono scritti sotto la partita.</p>';
     if (fmtOf(o) === 'memorial') {
       const N = bracketMemorial(o), s = st(), c = s.c || 'OT';
       const tabs = [['OT', 'Ottavi'], ...CATS.map(([k, n]) => [k, n])];
       const chips = '<div class="csl">' + tabs.map(([k, n]) => '<button class="chip' + (k === c ? ' on' : '') + '" onclick="st_c(\'' + k + '\')">' + n + '</button>').join('') + '</div>';
       const rg = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
-      const grid = (t, keys) => '<h2>' + t + '</h2><div class="tbg">' + keys.map(k => boxHtml(N[k], o)).join('') + '</div>';
+      const grid = (t, keys) => '<h2>' + t + '</h2><div class="tbg">' + keys.map(k => boxHtml(N[k], o, null, true)).join('') + '</div>';
       let body;
       if (c === 'OT') body = quiHtml(o, N, rg('OGS', 8).concat(rg('OBC', 8))) + grid('Ottavi Gold-Silver', rg('OGS', 8)) + '<p class="mu" style="white-space:normal;margin-top:0">Chi vince va nel tabellone Gold, chi perde nel Silver.</p>' +
         grid('Ottavi Bronze-Copper', rg('OBC', 8)) + '<p class="mu" style="white-space:normal;margin-top:0">Chi vince va nel tabellone Bronze, chi perde nel Copper.</p>';
