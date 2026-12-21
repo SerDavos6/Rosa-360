@@ -52,8 +52,8 @@
   // o.nf = quante fasi a gironi sono previste. "from" = giorno di inizio della fase: le partite dell'app da quel giorno contano lì.
   // Una "vista" di fase è il torneo con i campi della fase scelta al posto di quelli della 1ª: tutto il resto del codice la usa come un torneo normale,
   // e save() rimette i campi della fase al loro posto.
-  const SK = ['groups', 'res', 'force', 'legs', 'q', 'gn'];
-  const SKD = { groups: {}, res: [], force: {}, legs: 1, q: 0, gn: {} };
+  const SK = ['groups', 'res', 'force', 'legs', 'q', 'gn', 'cal'];
+  const SKD = { groups: {}, res: [], force: {}, legs: 1, q: 0, gn: {}, cal: [] };
   // nome del girone scelto dal dirigente (o.gn = { A: 'Gold', B: 'Silver' }), altrimenti «Girone A»
   const gCus = (o, g) => (o && o.gn && String(o.gn[g] || '').trim()) || '';
   const gL = (o, g) => gCus(o, g) || 'Girone ' + g;
@@ -335,6 +335,14 @@
     autoRes(o).forEach(r => { if (!inG(r.h) || !inG(r.a)) return; const k = key(r); if ((cnt[k] || 0) < lim) { cnt[k] = (cnt[k] || 0) + 1; extra.push(r); } });
     return man.concat(extra);
   }
+  // partite ancora da giocare scritte a mano (o.cal: {h,a,dn,date,time}); spariscono da sole quando c'è il risultato
+  function calOf(o, g) {
+    const names = o.groups[g] || [], inG = n => names.some(x => norm(x) === norm(n));
+    const done = new Set(gres(o, g).map(r => pairKey(o, r)));
+    return (o.cal || []).map((r, i) => Object.assign({}, r, { i, g })).filter(r => inG(r.h) && inG(r.a) && !done.has(pairKey(o, r)));
+  }
+  const upKey = r => (r.date || '9999') + (r.time || '99:99') + String(r.dn || 99).padStart(2, '0');
+  const whenOf = r => [r.dn ? 'G' + r.dn : '', dmy(r.date), r.time].filter(Boolean).join(' · ');
   function standings(o, g) {
     const rows = o.groups[g].map(n => ({ n, g: 0, v: 0, p: 0, s: 0, gf: 0, ga: 0, pt: 0 }));
     const by = n => rows.find(r => norm(r.n) === norm(n));
@@ -656,14 +664,21 @@
   window.trAddRes = () => {
     const o = clone(T()), h = val('tr-h'), a = val('tr-a'), gh = num(val('tr-gh')), ga = num(val('tr-ga'));
     if (!h || !a || h === a) return toast('Scegli due squadre diverse.');
-    if (gh == null || ga == null) return toast('Inserisci i gol di entrambe le squadre.');
+    const date = val('tr-dt') || '', time = val('tr-tm') || '', dn0 = num(val('tr-dn'));
+    if (gh == null && ga == null && val('tr-ed') === '') {   // senza gol: partita ancora da giocare
+      const k0 = pairKey(o, { h, a }), it = { h, a }; if (dn0) it.dn = dn0; if (date) it.date = date; if (time) it.time = time;
+      o.cal = (o.cal || []).filter(r => pairKey(o, r) !== k0); o.cal.push(it);
+      save(o); return toast('Partita da giocare salvata: la trovi in «Prossime partite».', true);
+    }
+    if (gh == null || ga == null) return toast('Inserisci i gol di entrambe le squadre (o lasciali vuoti per una partita da giocare).');
     const ei = val('tr-ed') === '' ? -1 : +val('tr-ed');
     o.res = o.res || [];
     if (ei >= 0 && o.res[ei]) o.res.splice(ei, 1);   // modifica: tolgo il risultato originale (anche se sono cambiate le squadre)
     const k = pairKey(o, { h, a });
     o.res = o.res.filter(r => pairKey(o, r) !== k);
-    const dn = num(val('tr-dn')); const item = { h, a, gh, ga }; if (dn) item.dn = dn;
+    const dn = dn0; const item = { h, a, gh, ga }; if (dn) item.dn = dn; if (date) item.date = date; if (time) item.time = time;
     o.res.push(item);
+    o.cal = (o.cal || []).filter(r => pairKey(o, r) !== k);
     save(o);
   };
   // ---------- giornata intera: tutte le partite di una giornata del girone in un'unica schermata ----------
@@ -688,7 +703,8 @@
   }
   function dayRows(o, g, dn) {
     const names = o.groups[g], per = Math.floor(names.length / 2), inG = n => names.some(x => norm(x) === norm(n));
-    const rows = (o.res || []).map((r, i) => ({ r, i })).filter(x => x.r.dn === dn && inG(x.r.h) && inG(x.r.a)).map(x => ({ h: x.r.h, a: x.r.a, gh: x.r.gh, ga: x.r.ga, ok: pairKey(o, x.r) }));
+    const rows = (o.res || []).map((r, i) => ({ r, i })).filter(x => x.r.dn === dn && inG(x.r.h) && inG(x.r.a)).map(x => ({ h: x.r.h, a: x.r.a, gh: x.r.gh, ga: x.r.ga, date: x.r.date, time: x.r.time, ok: pairKey(o, x.r) }));
+    calOf(o, g).filter(r => r.dn === dn).forEach(r => { if (rows.length < per && !rows.some(x => [x.h, x.a].some(n => norm(n) === norm(r.h) || norm(n) === norm(r.a)))) rows.push({ h: r.h, a: r.a, date: r.date, time: r.time, cal: 1 }); });
     const used = new Set(rows.flatMap(x => [norm(x.h), norm(x.a)])), played = new Set(gres(o, g).map(r => pairKey(o, r)));
     (rrDays(names, legsOf(o))[dn - 1] || []).forEach(([h, a]) => {
       if (rows.length >= per || used.has(norm(h)) || used.has(norm(a)) || played.has(pairKey(o, { h, a }))) return;
@@ -703,31 +719,44 @@
     const rows = dayRows(o, g, dn), opts = cur => '<option value="">–</option>' + names.map(n => '<option' + (cur && norm(cur) === norm(n) ? ' selected' : '') + '>' + E(n) + '</option>').join('');
     const nav = (d, lab, dis) => '<button class="s" style="min-width:44px" aria-label="' + lab + '"' + (dis ? ' disabled' : '') + ' onclick="trGd(\'' + g + '\',' + d + ')">' + (d < dn ? '‹' : '›') + '</button>';
     return '<div class="card" id="tr-day"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">Giornata ' + dn + (multi ? ' · ' + E(gL(o, g)) : '') + '</h3>' + nav(dn - 1, 'Giornata precedente', dn <= 1) + nav(dn + 1, 'Giornata successiva', dn >= tot) + '</div>' +
-      '<p class="mu" style="white-space:normal;margin:6px 0 8px">Scrivi solo i gol. Se una partita è diversa dal calendario, cambia le squadre della riga. Lascia vuoti i gol delle partite non ancora giocate.</p>' +
-      rows.map((r, i) => '<div class="trd" data-ok="' + E(r.ok || '') + '"><select aria-label="Casa, partita ' + (i + 1) + '" class="trd-h">' + opts(r.h) + '</select>' +
+      '<p class="mu" style="white-space:normal;margin:6px 0 8px">Scrivi i gol delle partite giocate. Per quelle ancora da giocare lascia vuoti i gol e metti giorno e ora: le vedi in «Prossime partite». Se una partita è diversa dal calendario, cambia le squadre della riga.</p>' +
+      rows.map((r, i) => '<div class="trd" data-ok="' + E(r.ok || '') + '" data-cal="' + (r.cal ? 1 : '') + '"><select aria-label="Casa, partita ' + (i + 1) + '" class="trd-h">' + opts(r.h) + '</select>' +
         '<input aria-label="Gol casa" class="trd-gh" type="number" min="0" max="99" inputmode="numeric" value="' + (r.gh != null ? E(r.gh) : '') + '">' +
         '<select aria-label="Ospite, partita ' + (i + 1) + '" class="trd-a">' + opts(r.a) + '</select>' +
-        '<input aria-label="Gol ospite" class="trd-ga" type="number" min="0" max="99" inputmode="numeric" value="' + (r.ga != null ? E(r.ga) : '') + '"></div>').join('') +
+        '<input aria-label="Gol ospite" class="trd-ga" type="number" min="0" max="99" inputmode="numeric" value="' + (r.ga != null ? E(r.ga) : '') + '">' +
+        '<div class="trd-w"><input aria-label="Giorno, partita ' + (i + 1) + '" class="trd-dt" type="date" value="' + E(r.date || '') + '"><input aria-label="Ora, partita ' + (i + 1) + '" class="trd-tm" type="time" value="' + E(r.time || '') + '"></div></div>').join('') +
       '<p style="margin:12px 0 0"><button class="p" onclick="trSaveDay(\'' + g + '\',' + dn + ')">Salva la giornata ' + dn + '</button></p></div>';
   }
   window.trGd = (g, dn) => { st().gd = { g, dn: +dn }; R(); };
   window.trSaveDay = (g, dn) => {
     const cur = T(); if (!cur) return;
-    const o = clone(cur), rows = [...document.querySelectorAll('#tr-day .trd')], add = [], drop = new Set(), seen = new Set();
+    const o = clone(cur), rows = [...document.querySelectorAll('#tr-day .trd')], add = [], drop = new Set(), seen = new Set(), sch = [];
+    const names = o.groups[g] || [], inG = n => names.some(x => norm(x) === norm(n));
     for (const el of rows) {
       const h = el.querySelector('.trd-h').value, a = el.querySelector('.trd-a').value, gh = num(el.querySelector('.trd-gh').value), ga = num(el.querySelector('.trd-ga').value);
+      const date = el.querySelector('.trd-dt').value || '', time = el.querySelector('.trd-tm').value || '';
       if (el.dataset.ok) drop.add(el.dataset.ok);    // risultato già salvato in questa riga: si riscrive (o si cancella se i gol sono vuoti)
-      if (gh == null && ga == null) continue;
+      if (gh == null && ga == null) {               // da giocare: si tiene se ha giorno/ora o se era già in calendario
+        if (!h || !a || !(date || time || el.dataset.cal)) continue;
+        if (norm(h) === norm(a)) return toast('In ogni partita servono due squadre diverse.');
+        if (seen.has(norm(h)) || seen.has(norm(a))) return toast('Una squadra compare in due partite della stessa giornata.');
+        seen.add(norm(h)); seen.add(norm(a)); const it = { h, a, dn: +dn }; if (date) it.date = date; if (time) it.time = time; sch.push(it);
+        continue;
+      }
       if (gh == null || ga == null) return toast('Manca un punteggio: scrivi i gol di entrambe le squadre, o lasciali vuoti tutti e due.');
       if (!h || !a || norm(h) === norm(a)) return toast('In ogni partita con i gol servono due squadre diverse.');
       if (seen.has(norm(h)) || seen.has(norm(a))) return toast('Una squadra compare in due partite della stessa giornata.');
-      seen.add(norm(h)); seen.add(norm(a)); add.push({ h, a, gh, ga, dn: +dn });
+      seen.add(norm(h)); seen.add(norm(a)); const it = { h, a, gh, ga, dn: +dn }; if (date) it.date = date; if (time) it.time = time; add.push(it);
     }
     o.res = (o.res || []).filter(r => !drop.has(pairKey(o, r)) && !add.some(x => pairKey(o, x) === pairKey(o, r)));
     o.res.push(...add);
+    const both = add.concat(sch);
+    o.cal = (o.cal || []).filter(r => !(r.dn === +dn && inG(r.h) && inG(r.a)) && !both.some(x => pairKey(o, x) === pairKey(o, r)));
+    o.cal.push(...sch);
     const s = st(); s.gd = add.length >= Math.floor(o.groups[g].length / 2) ? null : { g, dn: +dn };   // giornata completa: si passa alla prossima da inserire
     save(o);
-    toast(add.length ? 'Giornata ' + dn + ' salvata: ' + add.length + (add.length === 1 ? ' risultato.' : ' risultati.') : 'Giornata ' + dn + ' salvata.', true);
+    const parts = []; if (add.length) parts.push(add.length + (add.length === 1 ? ' risultato' : ' risultati')); if (sch.length) parts.push(sch.length + (sch.length === 1 ? ' partita da giocare' : ' partite da giocare'));
+    toast('Giornata ' + dn + ' salvata' + (parts.length ? ': ' + parts.join(' e ') + '.' : '.'), true);
   };
 
   // ---------- risultati incollati come testo (da WhatsApp, dal sito, da un foglio…) ----------
@@ -741,13 +770,35 @@
       const part = keys.filter(x => k.length >= 3 && (x[1].includes(k) || k.includes(x[1]))); return part.length === 1 ? part[0][0] : null;
     };
   }
+  // giorno e ora scritti nella riga («sab 28/12 ore 21:00», «28 dicembre 20.30»): li tolgo dal testo e li restituisco a parte
+  const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+  function whenTxt(line) {
+    let time = '', date = '', t = line;
+    t = t.replace(/(?:\b(ore|h|alle)\s*)?\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/gi, (all, pre, h, m) => {
+      if (time || !(pre || (['00', '15', '30', '45'].includes(m) && +h >= 8))) return all;
+      time = String(h).padStart(2, '0') + ':' + m; return ' ';
+    });
+    if (!time) t = t.replace(/\b(?:ore|h)\s*([01]?\d|2[0-3])\b(?![:.\-–]\d)/i, (all, h) => { time = String(h).padStart(2, '0') + ':00'; return ' '; });
+    const mk = (d, mo, y) => {
+      if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12)) return '';
+      const now = new Date(); let yy = y ? (+y < 100 ? 2000 + +y : +y) : now.getFullYear();
+      if (!y) { const c = new Date(yy, mo - 1, d); if (c - now < -180 * 864e5) yy++; else if (c - now > 180 * 864e5) yy--; }
+      return yy + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    };
+    t = t.replace(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2}|\d{4}))?\b/, (all, d, mo, y) => { const x = mk(+d, +mo, y); if (!x) return all; date = x; return ' '; });
+    if (!date) t = t.replace(/\b(\d{1,2})\s+(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-zì]*\.?(?:\s+(\d{4}))?\b/i, (all, d, mo, y) => { const x = mk(+d, MESI.indexOf(mo.toLowerCase()) + 1, y); if (!x) return all; date = x; return ' '; });
+    if (date || time) t = t.replace(/(^|\s)(lun|mar|mer|gio|ven|sab|dom|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\.?(?=\s|$|,)/gi, ' ').replace(/\b(ore|alle|h)\b/gi, ' ');
+    return { date, time, t: t.replace(/\s*[,|·]\s*/g, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '').trim() };
+  }
   function parseTxt(o, txt) {
     const find = teamFinder(o), gOf = n => GL(o).find(g => o.groups[g].some(y => norm(y) === norm(n))), out = [], bad = [];
-    let dn = 0;
+    let dn = 0, dd = '';
     lines(txt).forEach(line0 => {
-      const line = line0.replace(/^[\s•*·▪►✅⚽️\-–—]+/u, '').replace(/[*_]/g, '').trim();
+      const raw = line0.replace(/^[\s•*·▪►✅⚽️📅🕘\-–—]+/u, '').replace(/[*_]/g, '').trim();
+      const w = whenTxt(raw), line = w.t;
       const dm = /^(?:(\d{1,2})\s*[ªa°^]?\s*giornata|giornata\s*(?:n\.?\s*)?(\d{1,2}))\b/i.exec(line);
-      if (dm && !/\d\s*[-–—:]\s*\d.*\D/.test(line.slice(dm[0].length).replace(/^\D*$/, ''))) { dn = +(dm[1] || dm[2]); return; }
+      if (dm && !/\d\s*[-–—:]\s*\d.*\D/.test(line.slice(dm[0].length).replace(/^\D*$/, ''))) { dn = +(dm[1] || dm[2]); dd = w.date || ''; return; }
+      if (w.date && !/[a-z]{2}/i.test(line)) { dd = w.date; return; }    // riga con solo il giorno: vale per le partite sotto
       const rx = /(\d{1,2})\s*[-–—:]\s*(\d{1,2})/g; let m, hit = null;
       while ((m = rx.exec(line)) && !hit) {
         const left = line.slice(0, m.index).trim(), right = line.slice(m.index + m[0].length).trim();
@@ -759,7 +810,15 @@
           for (let i = 1; i < sp.length && !hit; i++) { const h = find(sp.slice(0, i).join(' - ')), a = find(sp.slice(i).join(' - ')); if (h && a) hit = { h, a, gh: +m[1], ga: +m[2] }; }
         }
       }
+      if (!hit && !/\d\s*[-–—:]\s*\d/.test(line)) {                       // senza punteggio: partita da giocare («Casa - Ospite», «Casa vs Ospite»)
+        const sp = line.split(/\s+(?:-|–|—|vs\.?|v\.?|contro)\s+|\s*[–—]\s*|\s+-|-\s+/i);
+        for (let i = 1; i < sp.length && !hit; i++) { const h = find(sp.slice(0, i).join(' - ')), a = find(sp.slice(i).join(' - ')); if (h && a) hit = { h, a }; }
+        if (!hit && /^\S+-\S+$/.test(line)) { const q = line.split('-'); const h = find(q[0]), a = find(q[1]); if (h && a) hit = { h, a }; }
+        if (!hit) { if ((w.date || w.time || /\s(?:vs\.?|contro)\s/i.test(line)) && /[a-z]{2}/i.test(line)) bad.push(line0.trim()); return; }
+      }
       if (!hit || norm(hit.h) === norm(hit.a)) { if (/\d\s*[-–—:]\s*\d/.test(line)) bad.push(line0.trim()); return; }
+      if (w.date || dd) hit.date = w.date || dd;
+      if (w.time) hit.time = w.time;
       const g = gOf(hit.h);
       if (hasGroups(o) && g !== gOf(hit.a)) { bad.push(line0.trim() + ' (squadre di gironi diversi)'); return; }
       if (dn) hit.dn = dn;
@@ -774,19 +833,26 @@
     if (!hasGroups(cur)) { s.pv = null; s.imp = 'Il testo incollato funziona per i risultati dei gironi; le partite del tabellone si inseriscono dal Tabellone.'; return R(); }
     const r = parseTxt(cur, txt);
     s.txt = txt; s.imp = null; s.pv = r.items.length || r.bad.length ? r : null;
-    if (!r.items.length && !r.bad.length) s.imp = 'Non ho trovato risultati nel testo. Scrivi una partita per riga, per esempio «Grossiani 3-10 Hertha».';
+    if (!r.items.length && !r.bad.length) s.imp = 'Non ho trovato partite nel testo. Scrivi una partita per riga, per esempio «Grossiani 3-10 Hertha» o, se è da giocare, «Grossiani - Hertha 28/12 21:00».';
     R();
   };
   window.trPasteOk = () => {
     const s = st(), cur = T(); if (!cur || !s.pv) return;
-    const o = clone(cur); o.res = o.res || [];
-    let nuove = 0, agg = 0;
+    const o = clone(cur); o.res = o.res || []; o.cal = o.cal || [];
+    let nuove = 0, agg = 0, dag = 0;
     s.pv.items.forEach(it => {
-      const item = { h: it.h, a: it.a, gh: it.gh, ga: it.ga }; if (it.dn) item.dn = it.dn;
-      const k = pairKey(o, item), i = o.res.findIndex(x => pairKey(o, x) === k);
+      const k = pairKey(o, it), c = o.cal.findIndex(x => pairKey(o, x) === k);
+      if (it.gh == null) {                                   // partita da giocare: va (o si aggiorna) nel calendario
+        const item = { h: it.h, a: it.a }; ['dn', 'date', 'time'].forEach(f => { if (it[f]) item[f] = it[f]; else if (c >= 0 && o.cal[c][f]) item[f] = o.cal[c][f]; });
+        if (c >= 0) o.cal[c] = item; else o.cal.push(item); dag++; return;
+      }
+      const item = { h: it.h, a: it.a, gh: it.gh, ga: it.ga }; if (it.dn) item.dn = it.dn; if (it.date) item.date = it.date; if (it.time) item.time = it.time;
+      const i = o.res.findIndex(x => pairKey(o, x) === k);
       if (i < 0) { o.res.push(item); nuove++; } else { if (!item.dn && o.res[i].dn) item.dn = o.res[i].dn; o.res[i] = item; agg++; }
+      if (c >= 0) o.cal.splice(c, 1);
     });
-    s.pv = null; s.txt = ''; s.imp = 'Salvati ' + nuove + ' risultati nuovi' + (agg ? ', ' + agg + ' aggiornati' : '') + '.';
+    const msg = []; if (nuove || agg) msg.push(nuove + (nuove === 1 ? ' risultato nuovo' : ' risultati nuovi') + (agg ? ', ' + agg + ' aggiornati' : '')); if (dag) msg.push(dag + (dag === 1 ? ' partita da giocare' : ' partite da giocare'));
+    s.pv = null; s.txt = ''; s.imp = 'Salvati ' + msg.join(' e ') + '.';
     const el = document.getElementById('tr-imp'); if (el) el.value = '';
     save(o);
   };
@@ -794,12 +860,12 @@
   function pasteCard(o) {
     const s = st(), pv = s.pv, multi = GLn(o).length > 1;
     const prev = pv ? '<div style="margin-top:10px">' + (pv.items.length ? '<b>Ho riconosciuto ' + pv.items.length + (pv.items.length === 1 ? ' partita' : ' partite') + ':</b>' +
-      pv.items.map(it => '<div class="trk"><div class="tm"><span>' + E(it.h) + '</span><b>' + it.gh + '</b></div><div class="tm"><span>' + E(it.a) + '</span><b>' + it.ga + '</b></div><span class="mu">' + E([multi && it.g ? gL(o, it.g) : '', it.dn ? 'Giornata ' + it.dn : ''].filter(Boolean).join(' · ')) + '</span></div>').join('') : '') +
+      pv.items.map(it => { const tbd = it.gh == null; return '<div class="trk"><div class="tm"><span>' + E(it.h) + '</span><b>' + (tbd ? '' : it.gh) + '</b></div><div class="tm"><span>' + E(it.a) + '</span><b>' + (tbd ? '' : it.ga) + '</b></div><span class="mu">' + E([tbd ? 'Da giocare' : '', multi && it.g ? gL(o, it.g) : '', it.dn ? 'Giornata ' + it.dn : '', dmy(it.date), it.time].filter(Boolean).join(' · ')) + '</span></div>'; }).join('') : '') +
       (pv.bad.length ? '<p style="white-space:normal;color:var(--dg);margin:10px 0 0"><b>Non capisco queste righe (' + pv.bad.length + '):</b> ' + pv.bad.map(E).join(' · ') + '. Controlla i nomi delle squadre.</p>' : '') +
-      '<p style="margin:10px 0 0">' + (pv.items.length ? '<button class="p" onclick="trPasteOk()">Salva ' + pv.items.length + (pv.items.length === 1 ? ' risultato' : ' risultati') + '</button> ' : '') + '<button class="s" onclick="trPasteNo()">Annulla</button></p></div>' : '';
-    return '<div class="card"><b>Incolla i risultati</b><p class="mu" style="white-space:normal">Copia i risultati da WhatsApp, dal sito o da dove li hai e incollali qui: una partita per riga, per esempio «Grossiani 3-10 Hertha». Una riga «Giornata 2» vale per le partite sotto. I nomi possono essere abbreviati. Prima di salvare vedi cosa ho capito.</p>' +
-      '<textarea id="tr-imp" rows="5" style="width:100%" placeholder="Giornata 1&#10;Grossiani 3-10 Hertha&#10;Jägerkusen 9-7 Kefir">' + E(s.txt || '') + '</textarea>' +
-      '<p style="margin:10px 0 0"><button class="p" onclick="trPaste()">Leggi i risultati</button></p>' + (s.imp ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(s.imp) + '</b></p>' : '') + prev + '</div>';
+      '<p style="margin:10px 0 0">' + (pv.items.length ? '<button class="p" onclick="trPasteOk()">Salva ' + pv.items.length + (pv.items.length === 1 ? ' partita' : ' partite') + '</button> ' : '') + '<button class="s" onclick="trPasteNo()">Annulla</button></p></div>' : '';
+    return '<div class="card"><b>Incolla risultati e partite da giocare</b><p class="mu" style="white-space:normal">Copia i risultati da WhatsApp, dal sito o da dove li hai e incollali qui: una partita per riga, per esempio «Grossiani 3-10 Hertha». Per le partite da giocare scrivi le squadre senza gol, con giorno e ora se li sai: «Grossiani - Hertha 28/12 21:00». Una riga «Giornata 2» (o con solo il giorno) vale per le partite sotto. I nomi possono essere abbreviati. Prima di salvare vedi cosa ho capito.</p>' +
+      '<textarea id="tr-imp" rows="5" style="width:100%" placeholder="Giornata 1&#10;Grossiani 3-10 Hertha&#10;Jägerkusen - Kefir 28/12 21:00">' + E(s.txt || '') + '</textarea>' +
+      '<p style="margin:10px 0 0"><button class="p" onclick="trPaste()">Leggi le partite</button></p>' + (s.imp ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(s.imp) + '</b></p>' : '') + prev + '</div>';
   }
   // ---------- importazione da testo incollato (risposta JSON del sito dei risultati) ----------
   function jsonObjs(t) {            // estrae tutti gli oggetti/array JSON presenti nel testo (anche più risposte incollate di seguito)
@@ -877,6 +943,7 @@
   window.trEditRes = i => { st().ed = i; R(); setTimeout(() => { const f = document.getElementById('tr-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); };
   window.trEdCancel = () => { delete st().ed; R(); };
   window.trDelRes = i => { const o = clone(T()); o.res.splice(i, 1); save(o); };
+  window.trDelCal = i => { const o = clone(T()); (o.cal || []).splice(i, 1); save(o); toast('Partita da giocare tolta.', true); };
   window.trForce = g => { const o = clone(T()); o.force = o.force || {}; o.force[g] = !o.force[g]; save(o); };
   // la riga dei rigori compare solo se il risultato (o la somma di andata e ritorno) è in parità
   document.addEventListener('input', e => {
@@ -939,7 +1006,7 @@
     '.trt th{width:25px}.trt th:first-child{width:22px}.trt th.w{width:34px}.trt th.l{width:auto}.trt td.l{overflow-wrap:anywhere}@media (max-width:480px){.trt .x{display:none}}' +
     '.trt .l{text-align:left}.trt .me td{font-weight:800;background:var(--sf)}.trt tr.cut td{border-bottom:2px solid var(--bd)}' +
     '.trk{padding:10px 0;border-bottom:1px solid var(--bd)}.trk .tm{display:flex;justify-content:space-between;gap:8px;padding:2px 0}' +
-    '.trd{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;padding:10px 0;border-bottom:1px solid var(--bd)}.trd:last-of-type{border-bottom:0}.trd select{min-width:0;width:100%}.trd input{text-align:center;min-height:42px;font-weight:800;font-size:17px}' +
+    '.trd{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;padding:10px 0;border-bottom:1px solid var(--bd)}.trd:last-of-type{border-bottom:0}.trd select{min-width:0;width:100%}.trd input{text-align:center;min-height:42px;font-weight:800;font-size:17px}.trd-w{grid-column:1/-1;display:flex;gap:6px}.trd .trd-w input{flex:1;min-width:0;min-height:36px;font-weight:600;font-size:14px}' +
     '.trk .ph{color:var(--mu);font-style:italic}.trk input[type=number]{width:56px;min-height:40px;padding:8px 4px;text-align:center}.trk .w{font-weight:800}' +
     '.trk .ir{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.trk .ir>.mu:first-child{flex:0 0 62px}.trk .ir[hidden]{display:none}.trk details{margin-top:6px}.trk summary{cursor:pointer}' +
     // tabellone grafico: colonne = turni, linee che collegano ogni coppia di partite alla successiva
@@ -1334,10 +1401,12 @@
     const form = mgr ? '<div class="card" id="tr-form"' + (ed ? ' style="outline:2px solid var(--acf)"' : '') + '><h3>' + (ed ? 'Modifica il risultato' : 'Inserisci un risultato') + (multi ? ' · ' + E(gL(o, g)) : '') + '</h3>' + (ed ? '<input type="hidden" id="tr-ed" value="' + s.ed + '">' : '') +
       '<div class="row"><select id="tr-h"><option value="">Casa</option>' + opts(ed && ed.h) + '</select><select id="tr-a"><option value="">Ospite</option>' + opts(ed && ed.a) + '</select></div>' +
       '<div class="row" style="margin-top:8px"><input id="tr-gh" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol casa"' + iv('gh') + '><input id="tr-ga" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol ospite"' + iv('ga') + '></div>' +
-      '<div class="row" style="margin-top:8px"><input id="tr-dn" type="number" min="1" max="99" inputmode="numeric" placeholder="Giornata (facoltativa)"' + iv('dn') + '></div><p style="margin:10px 0 0"><button class="p" onclick="trAddRes()">' + (ed ? 'Salva modifica' : 'Salva risultato') + '</button>' + (ed ? ' <button class="s" onclick="trEdCancel()">Annulla</button>' : '') + '</p>' +
-      '<p class="mu" style="white-space:normal">' + (two ? 'Andata e ritorno: la stessa coppia con casa e ospite invertiti è un’altra partita; se esiste già lo stesso incontro, viene sostituito.' : 'Se esiste già il risultato di quella coppia, viene sostituito (si gioca solo l’andata).') + '</p></div>' : '';
-    const up = appList(o).filter(r => !r.played && r.g === g).sort((p, q) => (p.date + p.time) < (q.date + q.time) ? -1 : 1);
-    const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · ' + E(gL(o, g)) : '') + '</h2><div class="tups">' + up.map(r => '<div class="tup' + (isMe(r) ? ' me' : '') + '"><span class="t">' + E([r.dn ? 'G' + r.dn : '', dmy(r.date), r.time].filter(Boolean).join(' · ') || 'data da definire') + '</span>' +
+      '<div class="row" style="margin-top:8px"><input id="tr-dn" type="number" min="1" max="99" inputmode="numeric" placeholder="Giornata (facoltativa)"' + iv('dn') + '></div>' +
+      '<div class="row" style="margin-top:8px"><input id="tr-dt" type="date" aria-label="Giorno (facoltativo)"' + iv('date') + '><input id="tr-tm" type="time" aria-label="Ora (facoltativa)"' + iv('time') + '></div><p style="margin:10px 0 0"><button class="p" onclick="trAddRes()">' + (ed ? 'Salva modifica' : 'Salva risultato') + '</button>' + (ed ? ' <button class="s" onclick="trEdCancel()">Annulla</button>' : '') + '</p>' +
+      '<p class="mu" style="white-space:normal">' + (ed ? '' : 'Partita ancora da giocare? Lascia vuoti i gol e metti giorno e ora: comparirà in «Prossime partite». ') + (two ? 'Andata e ritorno: la stessa coppia con casa e ospite invertiti è un’altra partita; se esiste già lo stesso incontro, viene sostituito.' : 'Se esiste già il risultato di quella coppia, viene sostituito (si gioca solo l’andata).') + '</p></div>' : '';
+    const upApp = appList(o).filter(r => !r.played && r.g === g), cal = calOf(o, g);
+    const up = upApp.concat(cal.filter(r => !upApp.some(x => pairKey(o, x) === pairKey(o, r)))).sort((p, q) => upKey(p) < upKey(q) ? -1 : 1);
+    const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · ' + E(gL(o, g)) : '') + '</h2><div class="tups">' + up.map(r => '<div class="tup' + (isMe(r) ? ' me' : '') + '"' + (mgr && r.dn && !r.auto ? ' role="button" tabindex="0" style="cursor:pointer" onclick="trGd(\'' + g + '\',' + r.dn + ')"' : '') + '><span class="t">' + E(whenOf(r) || 'data da definire') + '</span>' +
       '<span class="r">' + tCr(r.h) + '<span>' + E(r.h) + '</span></span><span class="vs">vs</span><span class="r">' + tCr(r.a) + '<span>' + E(r.a) + '</span></span></div>').join('') + '</div>' : '';
     const list = gres(o, g).sort((p, q) => (q.date || '') < (p.date || '') ? -1 : (q.date || '') > (p.date || '') ? 1 : 0), man = o.res || [];
     const per = Math.max(1, Math.floor(names.length / 2));
@@ -1349,21 +1418,26 @@
         (sub ? '<div class="sbd">' + sub + '</div>' : '') + '</div>';
     };
     const byDn = {}; list.forEach(r => { (byDn[r.dn || 0] = byDn[r.dn || 0] || []).push(r); });
-    const maxDn = Math.max(0, ...Object.keys(byDn).map(Number));
-    const dkeys = []; for (let d = 1; d <= maxDn; d++) dkeys.push(d); if ((byDn[0] || []).length && maxDn) dkeys.push(0);
-    const sel = s.dn === 'all' ? 'all' : (dkeys.includes(s.dn) ? s.dn : (maxDn || 'all'));
-    const incomplete = d => d > 0 && (byDn[d] || []).length < per;
+    const calDn = {}; cal.forEach(r => { (calDn[r.dn || 0] = calDn[r.dn || 0] || []).push(r); });
+    const calH = r => '<div class="tsb' + (isMe(r) ? ' me' : '') + '"><span class="n h">' + E(r.h) + '</span>' + tCr(r.h) + '<span class="sc" style="opacity:.6">' + E(r.time || 'vs') + '</span>' + tCr(r.a) + '<span class="n">' + E(r.a) + '</span>' +
+      '<div class="sbd"><span>Da giocare' + (r.date ? ' · ' + dmy(r.date) : '') + '</span>' + (mgr ? '<button class="s" onclick="trDelCal(' + r.i + ')">Togli</button>' : '') + '</div></div>';
+    const maxDn = Math.max(0, ...Object.keys(byDn).map(Number), ...Object.keys(calDn).map(Number));
+    const dkeys = []; for (let d = 1; d <= maxDn; d++) dkeys.push(d); if (((byDn[0] || []).length || (calDn[0] || []).length) && maxDn) dkeys.push(0);
+    const maxRes = Math.max(0, ...Object.keys(byDn).map(Number)), firstCal = Math.min(...Object.keys(calDn).map(Number).filter(d => d > 0));
+    const sel = s.dn === 'all' ? 'all' : (dkeys.includes(s.dn) ? s.dn : (maxRes || (isFinite(firstCal) ? firstCal : 0) || 'all'));
+    const incomplete = d => d > 0 && d <= maxRes && (byDn[d] || []).length + (calDn[d] || []).length < per;
     const dchips = dkeys.length ? '<div class="csl">' + ['all'].concat(dkeys).map(k => '<button class="chip' + (k === sel ? ' on' : '') + '" onclick="trDn(\'' + k + '\')">' + (k === 'all' ? 'Tutte' : (k === 0 ? 'Senza n.' : 'G' + k + (incomplete(k) ? ' !' : ''))) + '</button>').join('') + '</div>' : '';
     const dayBlock = d => {
       const arr = byDn[d] || [];
-      if (d === 0) return '<div class="tdh"><b>' + (maxDn ? 'Senza giornata' : 'Risultati') + '</b><span class="mu">' + arr.length + ' partite</span></div>' + arr.map(rowH).join('');
-      const miss = arr.length < per, senza = names.filter(n => !arr.some(r => nn(r.h) === nn(n) || nn(r.a) === nn(n)));
-      return '<div class="tdh"><b>Giornata ' + d + '</b><span class="tpill' + (miss ? ' no' : '') + '">' + arr.length + '/' + per + (miss ? '' : ' ✓') + '</span></div>' +
-        (miss && senza.length && senza.length < names.length ? '<div class="mu" style="white-space:normal;padding-top:6px">Senza risultato: ' + senza.map(E).join(', ') + '</div>' : '') + arr.map(rowH).join('');
+      const cs = (calDn[d] || []).map(calH).join('');
+      if (d === 0) return arr.length || cs ? '<div class="tdh"><b>' + (maxDn ? 'Senza giornata' : 'Partite') + '</b><span class="mu">' + (arr.length + (calDn[0] || []).length) + ' partite</span></div>' + arr.map(rowH).join('') + cs : '';
+      const miss = arr.length + (calDn[d] || []).length < per, senza = names.filter(n => !arr.some(r => nn(r.h) === nn(n) || nn(r.a) === nn(n)));
+      return '<div class="tdh"><b>Giornata ' + d + '</b><span class="tpill' + (miss ? ' no' : '') + '">' + arr.length + '/' + per + (arr.length >= per ? ' ✓' : '') + '</span></div>' +
+        (miss && !cs && senza.length && senza.length < names.length ? '<div class="mu" style="white-space:normal;padding-top:6px">Senza risultato: ' + senza.map(E).join(', ') + '</div>' : '') + arr.map(rowH).join('') + cs;
     };
     const shown = !dkeys.length ? [0] : (sel === 'all' ? dkeys : [sel]);
     const lstBody = shown.map(dayBlock).join('');
-    const lst = list.length ? '<h2>Risultati inseriti (' + list.length + ')</h2>' + dchips + '<div class="card">' + lstBody + '</div>' : '';
+    const lst = list.length || cal.length ? '<h2>' + (list.length ? 'Risultati inseriti (' + list.length + ')' : 'Calendario') + '</h2>' + dchips + '<div class="card">' + lstBody + '</div>' : '';
     const imp = mgr ? pasteCard(o) : '';
     const nxZ = nxZones(o), legend = fmtOf(o) === 'memorial' ? '<div class="tzl"><span><i class="tz z1"></i>1ª–4ª: ottavi Gold-Silver</span><span><i class="tz z2"></i>5ª–8ª: ottavi Bronze-Copper</span></div>'
       : nxZ ? '<div class="tzl">' + nxZ.leg.map(l => '<span><i class="tz' + l.z + '"></i>' + E(l.t) + '</span>').join('') + '</div>'
