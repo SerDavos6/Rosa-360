@@ -120,3 +120,66 @@ end $$;
 revoke all on function public.chat_mgr(text), public.chat_is_admin(), public.chat_get(text), public.chat_send(text, text),
   public.chat_unread(), public.chat_admin_list() from public, anon;
 grant execute on function public.chat_get(text), public.chat_send(text, text), public.chat_unread(), public.chat_admin_list() to authenticated;
+
+-- ===== Notifica push per ogni nuovo messaggio =====
+-- Il trigger manda il messaggio alla funzione "notify" (tipo CHAT) con i destinatari già scelti:
+--  - scrive l'amministratore a una squadra → dirigenti, capitano, chi ha i poteri e fondatore di quella squadra
+--  - scrive l'amministratore a tutte ('*')  → gli stessi, di tutte le squadre
+--  - scrive un dirigente                    → gli amministratori
+-- Chi scrive non riceve la propria notifica. URL e chiave segreta si prendono da push_test (già sul database),
+-- così il segreto non compare in questo file.
+create or replace function public.chat_recipients(p_tid text, p_from_admin boolean, p_uid uuid)
+returns uuid[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(distinct u), '{}') from (
+    select (d.data->>'uid')::uuid as u from docs d
+      where p_from_admin and d.collection = 'members' and coalesce(d.data->>'uid','') ~ '^[0-9a-f-]{36}$'
+        and (p_tid = '*' or d.data->>'tid' = p_tid)
+        and (d.data->>'role' = 'dirigente' or d.data->'captain' = 'true'::jsonb or d.data->'admin' = 'true'::jsonb)
+    union
+    select (t.data->>'owner')::uuid from docs t
+      where p_from_admin and t.collection = 'teams' and coalesce(t.data->>'owner','') ~ '^[0-9a-f-]{36}$'
+        and (p_tid = '*' or t.id = p_tid)
+    union
+    select a.uid from public.app_admins a where not p_from_admin
+  ) s where u is not null and u <> p_uid;
+$$;
+revoke all on function public.chat_recipients(text, boolean, uuid) from public, anon, authenticated;
+
+do $$
+declare d text; url text; sec text;
+begin
+  d := pg_get_functiondef('public.push_test'::regproc);
+  url := substring(d from $r$url\s*:=\s*'([^']+)'$r$);
+  sec := substring(d from $r$'x-webhook-secret'\s*,\s*'([^']+)'$r$);
+  if url is null or sec is null then raise exception 'Non trovo URL o chiave in push_test'; end if;
+  execute format($f$
+create or replace function public.chat_notify()
+returns trigger language plpgsql security definer set search_path = public, extensions as $b$
+declare who text; tn text;
+begin
+  if new.from_admin then
+    tn := case when new.tid = '*' then null else (select d.data->>'name' from docs d where d.collection = 'teams' and d.id = new.tid) end;
+  else
+    tn := (select d.data->>'name' from docs d where d.collection = 'teams' and d.id = new.tid);
+    who := (select coalesce(nullif(d.data->>'nick',''), d.data->>'name') from docs d
+             where d.collection = 'members' and d.data->>'tid' = new.tid and d.data->>'uid' = new.uid::text limit 1);
+  end if;
+  begin
+    perform net.http_post(
+      url     := %L,
+      headers := jsonb_build_object('Content-Type','application/json','x-webhook-secret',%L),
+      body    := jsonb_build_object('type','CHAT','tid',new.tid,
+                   'to', to_jsonb(public.chat_recipients(new.tid, new.from_admin, new.uid)),
+                   'title', case when new.from_admin then '💬 Rosa 360' || coalesce(' · ' || tn, '')
+                                 else '💬 ' || coalesce(tn, 'Squadra') end,
+                   'body', case when new.from_admin then new.body else coalesce(who || ': ', '') || new.body end)
+    );
+  exception when others then null;   -- un problema con le notifiche non deve bloccare il messaggio
+  end;
+  return new;
+end $b$;$f$, url, sec);
+end $$;
+revoke all on function public.chat_notify() from public, anon, authenticated;
+
+drop trigger if exists app_chat_notify on public.app_chat;
+create trigger app_chat_notify after insert on public.app_chat for each row execute function public.chat_notify();

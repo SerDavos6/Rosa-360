@@ -112,3 +112,15 @@ async function chatAdminOpen(){CH.tid=null;clearTimeout(CH.t);
     <div class="adm-l" style="flex:1;min-height:0;overflow-y:auto">${row(all||{tid:'*',name:'Novità a tutte le squadre'},`<span class="ch-ico">${ic('bell')}</span>`)}
     ${rest.map(x=>row(x,typeof admCrest==='function'?admCrest(x.logo,x.name):`<span class="ch-ico">${ic('chat')}</span>`)).join('')||'<p class="mu" style="margin-top:12px">Ancora nessuna conversazione con le squadre.</p>'}</div>`;
   chatPoll(true)}
+
+// Notifica toccata: l'app si apre con ?chat=<squadra> e mostra subito la conversazione
+(function(){let tid=null;try{tid=new URLSearchParams(location.search).get('chat')}catch(e){}if(!tid)return;
+  try{const u=new URL(location.href);u.searchParams.delete('chat');history.replaceState(history.state,'',u.pathname+u.search+u.hash)}catch(e){}
+  let n=0;const t=setInterval(()=>{n++;if(n>60){clearInterval(t);return}
+    if(!window.S||!S.uid||!S.db||!S.profile||document.getElementById('sheet'))return;
+    if(typeof adminCheck==='function')adminCheck();
+    const mine=(S.members||[]).some(m=>m.tid===tid&&m.uid===S.uid);
+    if(!mine&&!S.isAdmin&&n<30)return;   // aspetta i dati della squadra o il controllo amministratore
+    clearInterval(t);
+    if(mine&&S.tid!==tid&&typeof openTeam==='function')openTeam(tid);
+    chatOpen(tid,!mine&&S.isAdmin?'adm':'')},500)})();
