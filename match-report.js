@@ -14,7 +14,7 @@ function phaseFields(pre,x,dis){const p=PHASES[x&&x.ph]?x.ph:'',d=dis?'disabled'
 // Tipo di partita: Amichevole oppure Torneo / campionato. Con Amichevole spariscono torneo e fase (pre = 'm' nuova partita, 'e' modifica).
 function kindSeg(pre,fr,inh,sz){sz=sizeOk(sz)||teamSize(S.teams.find(t=>t.id===S.tid));const b=(on,attr,click,n)=>`<button type="button" role="radio" aria-checked="${on}" class="${on?'on':''}" onclick="${click}">${n}</button>`;
   return `<label>Tipo di partita</label><div class="seg kseg" id="${pre}ks" role="radiogroup">${b(!!fr,0,`kindSet('${pre}',1)`,'Amichevole')}${b(!fr,0,`kindSet('${pre}',0)`,'Torneo / campionato')}</div>
-  <div id="${pre}fw" data-inh="${inh?1:0}"${fr?'':' hidden'}><div class="seg kseg" id="${pre}vs" role="radiogroup">${b(!inh,0,`vsSet('${pre}',0)`,'Contro un’altra squadra')}${b(!!inh,0,`vsSet('${pre}',1)`,'Tra di noi')}</div><div class="oppf"><label for="${pre}sz">Si gioca a</label><select id="${pre}sz" onchange="if('${pre}'==='e'&&typeof markDirty==='function')markDirty()">${SIZES.map(n=>`<option value="${n}"${n===sz?' selected':''}>${n} giocatori</option>`).join('')}</select></div></div>`}
+  <div id="${pre}fw" data-inh="${inh?1:0}"${fr?'':' hidden'}><div class="seg kseg" id="${pre}vs" role="radiogroup">${b(!inh,0,`vsSet('${pre}',0)`,'Contro un’altra squadra')}${b(!!inh,0,`vsSet('${pre}',1)`,'Tra di noi')}</div><div class="oppf"${SPORT==='pallanuoto'?' hidden':''}><label for="${pre}sz">Si gioca a</label><select id="${pre}sz" onchange="if('${pre}'==='e'&&typeof markDirty==='function')markDirty()">${SIZES.map(n=>`<option value="${n}"${n===sz?' selected':''}>${n} giocatori</option>`).join('')}</select></div></div>`}
 function kindSize(pre){const e=document.getElementById(pre+'sz');return sizeOk(e&&e.value)||teamSize(S.teams.find(t=>t.id===S.tid))}
 // sotto il nome del torneo: il formato che ne deriva
 function szHint(pre,name){const e=document.getElementById(pre+'szh');if(!e)return;const s=tournSize(S.tid,name);e.textContent=s?sizeLbl(s)+', come deciso nel torneo.':name.trim()?sizeLbl(teamSize(S.teams.find(t=>t.id===S.tid)))+' (formato abituale della squadra).':''}
@@ -105,7 +105,7 @@ function phaseRead(pre){const p=(document.getElementById(pre+'ph')||{}).value||'
   const g=document.getElementById(pre+'tph'),gv=TPH_OK(p)&&g&&g.value!==''?+g.value:'';
   return{ph:p,dn:0,tph:gv,phx:p?String((document.getElementById(pre+'px')||{}).value||'').trim():''}}
 const tourNames=extra=>[...new Set([...(typeof trNames==='function'?trNames():[]),...extra])];
-const matchPlace=x=>[x.location,x.field?'Campo '+x.field:''].filter(Boolean).join(' · ');
+const matchPlace=x=>[x.location,x.field?spw('Field',x)+' '+x.field:''].filter(Boolean).join(' · ');
 // Ospiti: giocatori non iscritti alla squadra che valgono per una sola partita. Stanno dentro la partita (x.guests), non nella rosa,
 // quindi i loro numeri restano nella partita e non entrano in classifiche, carte o traguardi.
 const matchGuests=x=>((x&&x.guests)||[]).map(g=>({id:g.id,nick:g.nick,name:g.nick,num:g.num||'',pos:POS[g.pos]?g.pos:'C',role:'giocatore',tid:x.tid,guest:true}));
@@ -376,8 +376,15 @@ function genPositions(scheme){const ln=String(scheme).split('-').map(Number);if(
   return out}
 // grandezza delle maglie: più giocatori, maglie più piccole
 function fxScale(n){return ({5:1,7:.8,8:.74,11:.6})[n]||1}
-// linee del campo: calcetto per il calcio a 5, campo da calcio con aree di rigore per gli altri formati
+// colore a strisce del terreno: erba per il calcio, acqua per la pallanuoto (dark = versione notturna)
+function turf(i,dark){return SPORT==='pallanuoto'?(dark?(i%2?'#0b3550':'#0d3d5c'):(i%2?'#1673a6':'#1a7fb5')):dark?(i%2?'#0f3d27':'#134a30'):(i%2?'#1c6340':'#21704a')}
+// vasca della pallanuoto in coordinate 0–1: bordo, metà, linee dei 2 e dei 5 metri, porte; restituisce le linee da disegnare
+function poolPaths(m){const L=[[[m,m],[1-m,m],[1-m,1-m],[m,1-m],[m,m]],[[m,.5],[1-m,.5]]],g=.15;
+  for(const d of [2/30,5/30]){L.push([[m,m+d],[1-m,m+d]]);L.push([[m,1-m-d],[1-m,1-m-d]])}
+  L.push([[.5-g/2,m],[.5-g/2,m-.018],[.5+g/2,m-.018],[.5+g/2,m]]);L.push([[.5-g/2,1-m],[.5-g/2,1-m+.018],[.5+g/2,1-m+.018],[.5+g/2,1-m]]);return L}
+// linee del campo: calcetto per il calcio a 5, campo da calcio con aree di rigore per gli altri formati, vasca per la pallanuoto
 function pitchLines(ctx,px,py,pw,ph,color,width,n){
+  if(SPORT==='pallanuoto'){const m=24/Math.min(pw,ph);ctx.strokeStyle=color;ctx.lineWidth=width;for(const p of poolPaths(m)){ctx.beginPath();p.forEach(([u,v],i)=>{const a=px+u*pw,b=py+v*ph;i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.stroke()}return}
   if(!n||n===5)return futsalLines(ctx,px,py,pw,ph,color,width);
   const cx=px+pw/2,ins=24,iw=pw-ins*2,big=n===11,bw=iw*(big?.6:.52),bd=ph*(big?.15:.14),gw=iw*.28,gd=ph*.055;
   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.strokeRect(px+ins,py+ins,iw,ph-ins*2);
@@ -392,7 +399,7 @@ function fitFormationName(ctx,name,maxWidth,maxSize=29,minSize=17){let size=maxS
 function fxRgb(h){h=String(h||'#000000').replace('#','');if(h.length===3)h=[...h].map(c=>c+c).join('');const n=parseInt(h,16)||0;return [n>>16&255,n>>8&255,n&255]}
 function fxMix(h,t,a){const p=fxRgb(h),q=fxRgb(t);return 'rgb('+p.map((v,i)=>Math.round(v+(q[i]-v)*a)).join(',')+')'}
 function fxContrast(h){const [r,g,b]=fxRgb(h);return (r*299+g*587+b*114)/1000>150?'#111111':'#ffffff'}
-function formationRoleName(label){return ({P:'Portiere',D:'Difesa',C:'Centrocampo',A:'Attacco',G:'Universale'})[String(label||'')[0]]||''}
+function formationRoleName(label){return ({P:'Portiere',D:'Difesa',C:SPORT==='pallanuoto'?'Centroboa':'Centrocampo',A:'Attacco',G:'Universale'})[String(label||'')[0]]||''}
 function jerseyPath(ctx,cx,top,w){
   const h=w*.96,p=[[-.15,0],[-.36,.05],[-.5,.27],[-.39,.4],[-.3,.32],[-.3,.98],[.3,.98],[.3,.32],[.39,.4],[.5,.27],[.36,.05],[.15,0]];
   ctx.beginPath();p.forEach(([a,b],i)=>i?ctx.lineTo(cx+a*w,top+b*h):ctx.moveTo(cx+a*w,top+b*h));ctx.quadraticCurveTo(cx,top+h*.16,cx-.15*w,top);ctx.closePath();return h;
@@ -440,7 +447,7 @@ function futsalLines(ctx,px,py,pw,ph,color,width){
   ctx.strokeRect(cx-60,py+ins-22,120,22);ctx.strokeRect(cx-60,py+ph-ins,120,22);
 }
 function drawStarters(ctx,x,P,area,w,o){
-  const f=formationData(x),labels=FORMATIONS[f.scheme]||FORMATIONS['3-1'],pos=formationPositions(f.scheme),k=fxScale(f.size);w=w*k;
+  const f=formationData(x),labels=fxLab(f.scheme,x)||FORMATIONS['3-1'],pos=formationPositions(f.scheme),k=fxScale(f.size);w=w*k;
   f.players.forEach((id,i)=>{const m=id&&mbr(x,id);if(!m||!pos[i])return;const cx=area.x+area.w*pos[i][0],cy=area.y+area.h*pos[i][1];if(o.token)return tokenCard(ctx,m,cx,cy-w*.15,w*(k<1?.42:.36),P,labels[i]==='P',{size:Math.round(w*(k<1?.24:.2)),maxW:Math.min(w*1.5,area.w/(Math.max(...f.scheme.split('-').map(Number))+.3))});jerseyCard(ctx,m,cx,cy-w*.62,w,P,{...o,keeper:labels[i]==='P',...(k<1?{maxW:Math.min(w*1.6,area.w/(Math.max(...f.scheme.split('-').map(Number))+.3)),size:Math.round(w*.2)}:{})})});
 }
 // pedina della Tattica: cerchio col numero e soprannome sotto
@@ -451,6 +458,7 @@ function tokenCard(ctx,m,cx,cy,r,P,keeper,o={}){const c=keeper?P.keeper:P.accent
   const label=(m.nick||m.name||'').toUpperCase(),size=fitFormationName(ctx,label,o.maxW||r*3.4,o.size||Math.round(r*.5),14);ctx.font=`700 ${size}px Oswald, sans-serif`;ctx.fillStyle=o.ink||P.text;ctx.fillText(label,cx,cy+r+size*1.15);return cy+r+size*1.4}
 // linee del campo in coordinate 0–1, disegnate su un'area o con una funzione map(u,v)->[x,y] (prospettiva)
 function pitchPaths(ctx,A,n,o){const map=o.map||((u,v)=>[A.x+u*A.w,A.y+v*A.h]),asp=o.asp||(A.w/A.h),m=.025,L=[];
+  if(SPORT==='pallanuoto'){ctx.strokeStyle=o.color;ctx.lineWidth=o.width;ctx.lineJoin='round';for(const p of poolPaths(m)){ctx.beginPath();p.forEach(([u,v],i)=>{const [a,b]=map(u,v);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.stroke()}return}
   const rect=(u0,v0,u1,v1)=>L.push([[u0,v0],[u1,v0],[u1,v1],[u0,v1],[u0,v0]]),arc=(cu,cv,r,a0,a1)=>{const p=[];for(let i=0;i<=40;i++){const a=a0+(a1-a0)*i/40;p.push([cu+r*Math.cos(a),cv+r*Math.sin(a)*asp])}L.push(p)};
   rect(m,m,1-m,1-m);L.push([[m,.5],[1-m,.5]]);arc(.5,.5,n===5?.11:.1,0,Math.PI*2);
   if(n===5){arc(.5,m,.19,0,Math.PI);arc(.5,1-m,.19,Math.PI,Math.PI*2)}
@@ -476,7 +484,7 @@ async function formationStoryBlob(x,options={}){
   if(layout==='campo'){
     const glow=ctx.createRadialGradient(W/2,0,60,W/2,0,1100);glow.addColorStop(0,P.accent);glow.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.35;ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;
     formationHeader(ctx,x,team,P,logos,140,P.text);
-    const px=80,py=420,pw=920,ph=980;ctx.save();reportRoundRect(ctx,px,py,pw,ph,30);ctx.clip();for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#1c6340':'#21704a';ctx.fillRect(px,py+i*ph/10,pw,ph/10+1)}
+    const px=80,py=420,pw=920,ph=980;ctx.save();reportRoundRect(ctx,px,py,pw,ph,30);ctx.clip();for(let i=0;i<10;i++){ctx.fillStyle=turf(i);ctx.fillRect(px,py+i*ph/10,pw,ph/10+1)}
     const v=ctx.createRadialGradient(W/2,py+ph/2,200,W/2,py+ph/2,720);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=v;ctx.fillRect(px,py,pw,ph);
     pitchLines(ctx,px,py,pw,ph,'rgba(255,255,255,.75)',5,formationData(x).size);ctx.restore();
     drawStarters(ctx,x,P,{x:px,y:py,w:pw,h:ph},172,{});
@@ -496,7 +504,7 @@ async function formationStoryBlob(x,options={}){
       ctx.fillStyle='#fffbe8';for(let i=0;i<3;i++)for(let j=0;j<2;j++){ctx.beginPath();ctx.arc(sx?W-40-i*26:40+i*26,34+j*24,8,0,Math.PI*2);ctx.fill()}}
     formationHeader(ctx,x,team,P,logos,160,P.text);
     const A={x:70,y:430,w:940,h:1000},f=formationData(x);
-    ctx.save();reportRoundRect(ctx,A.x,A.y,A.w,A.h,26);ctx.clip();for(let i=0;i<12;i++){ctx.fillStyle=i%2?'#0f3d27':'#134a30';ctx.fillRect(A.x,A.y+i*A.h/12,A.w,A.h/12+1)}
+    ctx.save();reportRoundRect(ctx,A.x,A.y,A.w,A.h,26);ctx.clip();for(let i=0;i<12;i++){ctx.fillStyle=turf(i,1);ctx.fillRect(A.x,A.y+i*A.h/12,A.w,A.h/12+1)}
     const lit=ctx.createRadialGradient(W/2,A.y+A.h*.45,80,W/2,A.y+A.h*.45,700);lit.addColorStop(0,'rgba(190,255,200,.22)');lit.addColorStop(1,'rgba(0,0,0,.55)');ctx.fillStyle=lit;ctx.fillRect(A.x,A.y,A.w,A.h);
     pitchPaths(ctx,A,f.size,{color:'rgba(235,255,240,.7)',width:4});ctx.restore();
     ctx.save();ctx.shadowColor=P.accent;ctx.shadowBlur=40;drawStarters(ctx,x,P,A,170,{plate:'rgba(0,0,0,.7)'});ctx.restore();
@@ -518,10 +526,10 @@ async function formationStoryBlob(x,options={}){
     formationHeader(ctx,x,team,P,logos,140,P.text);
     const f=formationData(x),top=470,bot=1430,tw=700,bw=1040,cx=W/2,pr=(u,v)=>{const w=tw+(bw-tw)*v;return [cx+(u-.5)*w,top+(bot-top)*(v*.82+v*v*.18)]};
     ctx.save();ctx.beginPath();[[0,0],[1,0],[1,1],[0,1]].forEach(([u,v],i)=>{const [a,b]=pr(u,v);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.closePath();ctx.clip();
-    for(let i=0;i<12;i++){const [,y0]=pr(.5,i/12),[,y1]=pr(.5,(i+1)/12);ctx.fillStyle=i%2?'#1c6340':'#21704a';ctx.fillRect(0,y0,W,y1-y0+1)}
+    for(let i=0;i<12;i++){const [,y0]=pr(.5,i/12),[,y1]=pr(.5,(i+1)/12);ctx.fillStyle=turf(i);ctx.fillRect(0,y0,W,y1-y0+1)}
     const sh=ctx.createLinearGradient(0,top,0,bot);sh.addColorStop(0,'rgba(0,0,0,.35)');sh.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=sh;ctx.fillRect(0,top,W,bot-top);ctx.restore();
     pitchPaths(ctx,{x:0,y:0,w:1,h:1},f.size,{color:'rgba(255,255,255,.8)',width:4,map:pr,asp:.75});
-    const labels=FORMATIONS[f.scheme],pos=formationPositions(f.scheme),k=fxScale(f.size);
+    const labels=fxLab(f.scheme,x),pos=formationPositions(f.scheme),k=fxScale(f.size);
     f.players.map((id,i)=>[id&&mbr(x,id),i]).filter(a=>a[0]&&pos[a[1]]).sort((a,b)=>pos[a[1]][1]-pos[b[1]][1]).forEach(([m,i])=>{const [u,v]=pos[i],[px2,py2]=pr(u,v),d=.74+.26*v,w=180*k*d;
       jerseyCard(ctx,m,px2,py2-w*.95,w,P,{keeper:labels[i]==='P',size:Math.round(w*.21),maxW:w*1.8})});
     drawBench(ctx,bench,P,1500);formationFooter(ctx,P.accent);
@@ -530,7 +538,7 @@ async function formationStoryBlob(x,options={}){
     const glow=ctx.createRadialGradient(W/2,H,60,W/2,H,1300);glow.addColorStop(0,fxMix(P.accent,bg,.5));glow.addColorStop(1,bg);ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
     formationHeader(ctx,x,team,P,logos,140,P.text);
     const A={x:40,y:420,w:1000,h:1040},f=formationData(x);
-    ctx.save();reportRoundRect(ctx,A.x,A.y,A.w,A.h,0);ctx.clip();for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#1c6340':'#21704a';ctx.fillRect(A.x+i*A.w/8,A.y,A.w/8+1,A.h)}
+    ctx.save();reportRoundRect(ctx,A.x,A.y,A.w,A.h,0);ctx.clip();for(let i=0;i<8;i++){ctx.fillStyle=turf(i);ctx.fillRect(A.x+i*A.w/8,A.y,A.w/8+1,A.h)}
     const fade=ctx.createLinearGradient(0,A.y,0,A.y+220);fade.addColorStop(0,bg);fade.addColorStop(1,'rgba(0,0,0,0)');
     pitchPaths(ctx,{x:A.x,y:A.y-A.h,w:A.w,h:A.h*2},f.size,{color:'rgba(255,255,255,.75)',width:5});ctx.fillStyle=fade;ctx.fillRect(A.x,A.y,A.w,220);ctx.restore();
     drawStarters(ctx,x,P,{x:A.x+20,y:A.y+30,w:A.w-40,h:A.h-40},184,{});
@@ -647,7 +655,7 @@ function resultReport(ctx,x,R,P,top,limit,o={}){
     for(const k of ['y','r'])Object.keys(stx).forEach(id=>{const n=+stx[id][k]||0;if(n>0&&known(id))cardRows.push({k,name:up(nick(id)),bt:cnt(n)})});
     Object.keys(stx).forEach(id=>{const n=+stx[id].ps||0;if(n>0&&known(id))saveRows.push({k:'ps',name:up(nick(id)),bt:cnt(n)})});
   }
-  const secs=[{t:'MARCATORI',rows:goalRows,hid:0},{t:'CARTELLINI',rows:cardRows,hid:0},{t:'RIGORI PARATI',rows:saveRows,hid:0}].filter((q,n)=>n===0||q.rows.length);
+  const secs=[{t:'MARCATORI',rows:goalRows,hid:0},{t:spw('cards',x).toUpperCase(),rows:cardRows,hid:0},{t:'RIGORI PARATI',rows:saveRows,hid:0}].filter((q,n)=>n===0||q.rows.length);
   const rh=r=>r.k==='g'?(r.as?94:64):54;
   // Altezza totale per un certo numero di colonne e scala.
   const secH=(q,cols,sc,first)=>{
@@ -717,7 +725,7 @@ async function resultStoryBlob(x,options={}){if(isInh(x))x={...x,opp:'Scuri',opp
     if(chalk){ctx.fillStyle=P.text;ctx.globalAlpha=.07;for(let gx=30;gx<W;gx+=44)for(let gy=30;gy<H;gy+=44){ctx.beginPath();ctx.arc(gx,gy,2,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1}
     else{const glow=ctx.createRadialGradient(W/2,0,60,W/2,0,1100);glow.addColorStop(0,P.accent);glow.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.35;ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1}
     formationHeader(ctx,x,team,P,logos,140,P.text,true,kick);
-    if(!chalk){ctx.save();reportRoundRect(ctx,px,py,pw,ph,30);ctx.clip();for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#1c6340':'#21704a';ctx.fillRect(px,py+i*ph/10,pw,ph/10+1)}
+    if(!chalk){ctx.save();reportRoundRect(ctx,px,py,pw,ph,30);ctx.clip();for(let i=0;i<10;i++){ctx.fillStyle=turf(i);ctx.fillRect(px,py+i*ph/10,pw,ph/10+1)}
       const v=ctx.createRadialGradient(W/2,cy,200,W/2,cy,720);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=v;ctx.fillRect(px,py,pw,ph);pitchLines(ctx,px,py,pw,ph,'rgba(255,255,255,.75)',5,isInh(x)?5:matchSize(x));ctx.restore()}
     else{ctx.save();ctx.setLineDash([18,14]);pitchLines(ctx,px,py,pw,ph,fxMix(P.text,bg,.7),4,isInh(x)?5:matchSize(x));ctx.restore()}
     const pt=chalk?py+325:py+290;ctx.save();ctx.globalAlpha=chalk?.88:1;ctx.fillStyle=chalk?bg:'rgba(8,10,12,.55)';reportRoundRect(ctx,120,pt,840,py+ph-30-pt,28);ctx.fill();ctx.restore();
@@ -836,6 +844,7 @@ function lvApply(id,fn){
   if(cur.pens!==undefined)d.pens=cur.pens?JSON.parse(JSON.stringify(cur.pens)):null;   // rigori (vedi rigori.js)
   if(o.d&&o.d.clock)d.clock=o.d.clock;
   if(cur.ht!==undefined)d.ht=cur.ht?{...cur.ht}:null;   // fine primo tempo (vedi liveHalf)
+  if(cur.pe!==undefined)d.pe=Array.isArray(cur.pe)?cur.pe.map(o=>({...o})):null;   // pallanuoto: fine dei tempi 1–3
   fn(d,cur);
   // traguardi dei dirigenti: chi segue la diretta, chi gestisce i rigori
   {const me=typeof myMember==='function'&&myMember();if(me&&me.role==='dirigente'){if(!cur.lb)d.lb=me.id;if(d.pens&&!cur.pb)d.pb=me.id}}
@@ -911,18 +920,24 @@ function liveUndo(id){lvApply(id,d=>{const e=d.events.pop();if(!e)return;
   else if(e.k==='ps'){if(e.gk)lvDec(d.stats[e.gk],'ps')}
   else lvDec(d.stats[e.p],e.k)});LIVE.p=null;LIVE.assist=false;rq()}
 function liveEnd(id){ask({title:'Fine partita?',msg:'La partita viene segnata come giocata con il risultato attuale.',ok:'Fine partita',fn:()=>{lvApply(id,d=>{d.played=true});liveClockStop(id);S.fp=id;S.fpSel=null;setTimeout(render,0)}})}
-// Fine primo tempo: ferma il cronometro e segna l'intervallo (ht:{t,b,m}); primo tempo 0–25, secondo tempo 25–50.
-function liveHalf(id){const x0=S.matches.find(m=>m.id===id),hm=halfMin(x0);ask({title:'Fine primo tempo?',msg:`Il cronometro si ferma e si porta a ${hm}:00. Con “Inizio 2° tempo” riparte da ${hm}:00 fino a ${hm*2}:00.`,ok:'Fine 1° tempo',fn:()=>{
-  // il secondo tempo parte sempre da 25:00, anche se il primo è finito prima o dopo
-  const x=S.matches.find(m=>m.id===id);if(!x)return;const H=halfMin(x)*60000;lvClockSet(id,{base:H,since:null});
-  lvApply(id,d=>{d.ht={t:lvNow(),b:H,m:H/60000}});toast('Fine primo tempo',true)}})}
-// durata di un tempo: halfMin(x) minuti (25, 45 nel calcio a 11, o quanto indicato nel torneo)
-function liveHalfUndo(id){ask({title:'Annullare la fine del primo tempo?',msg:'La partita torna al primo tempo. Gli eventi in cronaca restano.',ok:'Annulla fine 1° tempo',fn:()=>lvApply(id,d=>{d.ht=null})})}
-// In che tempo siamo: 1 = primo tempo, 'int' = intervallo, 2 = secondo tempo.
-const lvHalf=x=>!x.ht?1:(x.clock&&x.clock.since)||lvElapsed(x)>(+x.ht.b||0)+999?2:'int';
+// Fine di un tempo: ferma il cronometro e segna la pausa. Calcio: ht:{t,b,m} (primo tempo 0–25, secondo 25–50).
+// Pallanuoto: 4 tempi, le pause sono in pe:[{t,b,m}] (con tempi da 8': 0–8, 8–16, 16–24, 24–32).
+// Ogni tempo riparte sempre dal suo minuto (25:00, 8:00, 16:00…), anche se il precedente è finito prima o dopo.
+const lvEnds=x=>isPN(x)?(Array.isArray(x.pe)?x.pe:[]):(x.ht?[x.ht]:[]);
+function liveHalf(id){const x0=S.matches.find(m=>m.id===id),hm=halfMin(x0),pn=isPN(x0),k=lvEnds(x0).length+1;
+  ask({title:pn?`Fine ${k}° tempo?`:'Fine primo tempo?',msg:`Il cronometro si ferma e si porta a ${hm*k}:00. Con “Inizio ${k+1}° tempo” riparte da ${hm*k}:00 fino a ${hm*(k+1)}:00.`,ok:`Fine ${k}° tempo`,fn:()=>{
+  const x=S.matches.find(m=>m.id===id);if(!x)return;const H=halfMin(x)*60000*k;lvClockSet(id,{base:H,since:null});
+  lvApply(id,d=>{const e={t:lvNow(),b:H,m:H/60000};if(pn)d.pe=[...(d.pe||[]).slice(0,k-1),e];else d.ht=e});toast(pn?`Fine ${k}° tempo`:'Fine primo tempo',true)}})}
+// durata di un tempo: halfMin(x) minuti (25, 45 nel calcio a 11, 8 nella pallanuoto, o quanto indicato nel torneo)
+function liveHalfUndo(id){const x0=S.matches.find(m=>m.id===id),pn=isPN(x0),k=Math.max(1,lvEnds(x0).length),w=pn?k+'° tempo':'primo tempo';
+  ask({title:`Annullare la fine del ${w}?`,msg:`La partita torna al ${w}. Gli eventi in cronaca restano.`,ok:`Annulla fine ${k}° tempo`,fn:()=>lvApply(id,d=>{if(pn)d.pe=(d.pe||[]).slice(0,-1);else d.ht=null})})}
+// In che tempo siamo: {p: numero del tempo, int: true se siamo nella pausa dopo il tempo p}.
+function lvPer(x){const E=lvEnds(x),k=E.length;if(!k)return {p:1,int:false};return (x.clock&&x.clock.since)||lvElapsed(x)>(+E[k-1].b||0)+999?{p:k+1,int:false}:{p:k,int:true}}
+// Calcio: 1 = primo tempo, 'int' = intervallo, 2 = secondo tempo (nella pallanuoto 1–4).
+const lvHalf=x=>{const q=lvPer(x);return q.int?'int':q.p};
 function liveLog(x){
   const nm=id=>esc(mbr(x,id)?.nick||'?'),ev=x.events||[],nomin=lvNoMin(ev);
-  if(!ev.length&&!x.ht)return '';
+  if(!ev.length&&!lvEnds(x).length)return '';
   // Cronaca a due colonne: a sinistra la nostra squadra, a destra l'avversario (gol avversari e autogol), minuto al centro.
   const T=S.teams.find(t=>t.id===x.tid)||{},mine=e=>e.k!=='opp'&&e.k!=='og';
   // Riga con icona + testo che può andare a capo: i nomi lunghi si leggono per intero invece di essere tagliati.
@@ -931,27 +946,30 @@ function liveLog(x){
     :e.k==='opp'?ln(ic('ball'),'<b>Gol</b>')
     :e.k==='og'?ln(ic('og'),'<b>Autogol</b>')+ln('',nm(e.p),'as')
     :e.k==='ps'?ln(ic('glove'),'<b>Rigore parato</b>')+(e.gk?ln('',nm(e.gk),'as'):'')
-    :ln(e.k==='y'?ic('card','y'):ic('card','r'),'<b>'+nm(e.p)+'</b>');
+    :ln(e.k==='y'?ic('card','y'):ic('card','r'),'<b>'+nm(e.p)+'</b>')+(isPN(x)?ln('',spw(e.k,x),'as'):'');
   // chi ha i poteri (matita accesa) può toccare un evento per correggerlo, anche a partita finita
   const ed=typeof editOn==='function'&&editOn();
   const row=(e,i)=>'<li class="lve'+(ed?' lved" role="button" tabindex="0" aria-label="Correggi evento" onclick="evEdit(\''+x.id+'\','+i+')':'')+'"><div class="lvc l">'+(mine(e)?txt(e):'')+'</div><span class="lvm">'+(e.m&&!nomin?e.m+"'":'•')+'</span><div class="lvc r">'+(mine(e)?'':txt(e))+'</div>'+(ed?'<span class="lvpen">'+ic('pen')+'</span>':'')+'</li>';
   // Cronaca divisa per tempi (dal più recente): "2° tempo" sopra, "1° tempo" sotto con il risultato all'intervallo.
   // Partite passate senza il tasto "Fine 1° tempo": si dividono col minuto (fino al 25' primo tempo, dal 26' secondo).
-  const ht=x.ht,old=!ht&&x.played&&!nomin&&ev.some(e=>e.m),first=e=>old?!(+e.m>halfMin(x)):!ht||!e.t||e.t<=ht.t;let items;
-  if(!ht&&!old)items=ev.map(row).reverse();
-  else{let hg=0,ha=0;const h1=[],h2=[];ev.forEach((e,i)=>{if(first(e)){if(e.k==='g')hg++;else if(e.k==='opp'||e.k==='og')ha++;h1.push(row(e,i))}else h2.push(row(e,i))});
-    const hd=(t,sc)=>'<li class="lvht"><span>'+t+'</span>'+(sc?'<b>'+sc+'</b>':'')+'</li>';
-    items=[hd('2° tempo'),...h2.reverse(),hd('1° tempo',hg+' – '+ha),...h1.reverse()]}
+  // Pallanuoto: 4 tempi, ognuno col suo parziale.
+  const E=lvEnds(x),k=E.length,np=nPer(x),hm=halfMin(x),pn=isPN(x),old=!k&&x.played&&!nomin&&ev.some(e=>e.m);let items;
+  const per=e=>{if(old)return Math.min(np,Math.max(1,Math.ceil((+e.m||1)/hm)));if(!e.t)return 1;let i=0;while(i<k&&e.t>E[i].t)i++;return i+1};
+  if(!k&&!old)items=ev.map(row).reverse();
+  else{const P=old?np:Math.min(np,k+1),G=[],sc=[];for(let i=1;i<=P;i++){G[i]=[];sc[i]=[0,0]}
+    ev.forEach((e,i)=>{const p=Math.min(P,per(e));if(e.k==='g')sc[p][0]++;else if(e.k==='opp'||e.k==='og')sc[p][1]++;G[p].push(row(e,i))});
+    const hd=(t,s)=>'<li class="lvht"><span>'+t+'</span>'+(s?'<b>'+s+'</b>':'')+'</li>';items=[];
+    for(let i=P;i>=1;i--)items.push(hd(i+'° tempo',(pn?(i<=k||x.played||old):i===1)?sc[i][0]+' – '+sc[i][1]:''),...G[i].reverse())}
   return (ed?'<p class="mu lvhint">Tocca un evento per correggerlo o eliminarlo.</p>':'')+'<div class="lvt"><div class="lvc l">'+esc(T.name||'Noi')+'</div><span class="lvm"></span><div class="lvc r">'+esc(x.opp||'Avversari')+'</div></div><ol class="lvlog">'+items.join('')+'</ol>'}
 function liveCardHtml(x){
   const ps=livePlayers(x),id=x.id;
   if(!ps.length)return '<div class="card"><b class="hd">Gol in diretta</b><p class="mu">Segna prima le presenze (scheda Info) e premi Salva: poi potrai registrare i gol con un tocco.</p></div>';
   const cl=x.clock||{},sc=x.gf+'-'+x.ga;if(LIVE.sc!==undefined&&LIVE.sc!==sc)LIVE.popAt=lvNow();LIVE.sc=sc;
   const reset=!x.played&&(cl.since||+cl.base)?`<button class="s" onclick="liveClockReset('${id}')">Azzera cronometro</button>`:'';
-  const hf=lvHalf(x),half=x.played?'':hf===1?`<button class="lvhtb" onclick="liveHalf('${id}')">Fine 1° tempo</button>`
-    :hf==='int'?`<button class="lvhtb p" onclick="liveClock('${id}')">Inizio 2° tempo</button><button class="s" onclick="liveHalfUndo('${id}')">Annulla fine 1° tempo</button>`:'';
+  const q=lvPer(x),half=x.played?'':!q.int?(q.p<nPer(x)?`<button class="lvhtb" onclick="liveHalf('${id}')">Fine ${q.p}° tempo</button>`:'')
+    :`<button class="lvhtb p" onclick="liveClock('${id}')">Inizio ${q.p+1}° tempo</button><button class="s" onclick="liveHalfUndo('${id}')">Annulla fine ${q.p}° tempo</button>`;
   const acts=x.played?'':`<div class="lvact lvbig"><button class="p" onclick="liveGoalPick()">${ic('plus')} Gol nostro</button><button onclick="liveOpp('${id}')">${ic('plus')} Gol ${esc(x.opp||'avversario')}</button></div>
-  <div class="lvact lvsm"><button onclick="liveWho()">${ic('card','y')} Cartellino</button><button onclick="liveSave('${id}')">${ic('glove')} Rigore parato</button><button class="lvundo" onclick="liveUndo('${id}')" ${(x.events||[]).length?'':'disabled'}>${ic('undo')} Annulla</button></div>`;
+  <div class="lvact lvsm"><button onclick="liveWho()">${ic('card','y')} ${spw('card',x)}</button><button onclick="liveSave('${id}')">${ic('glove')} Rigore parato</button><button class="lvundo" onclick="liveUndo('${id}')" ${(x.events||[]).length?'':'disabled'}>${ic('undo')} Annulla</button></div>`;
   const wait=lvPending(x.id)&&LV[x.id].wait?'<p class="lvwait">In attesa di rete: gli eventi sono salvati sul telefono e partono da soli.</p>':'';
   const log=liveLog(x);
   return `${acts}${wait}<div class="card live lvcr"><b class="hd">Cronaca</b>${log||'<p class="mu" style="margin:8px 0 0">Ancora nessun evento. Ogni tocco si salva subito, non serve premere Salva.</p>'}</div>${x.played?'':`<div class="lvend">${half}${reset}<button class="lvfine" onclick="liveEnd('${id}')">Fine partita</button></div>`}`}
@@ -970,7 +988,7 @@ function liveDockHtml(x,tab){
   else if(sel&&LIVE.assist){title=`Gol di ${esc(sel.nick)}! Assist?`;
     row=grid(ps.filter(m=>m.id!==sel.id),m=>`liveAssist('${id}','${m.id}')`)+`<button class="lvwide p" onclick="liveAssist('${id}',null)">Nessun assist</button>`}
   else if(sel){title=esc(sel.nick);cancel=true;
-    row=`<div class="lvact"><button class="lvico" onclick="liveCard('${id}','y')" aria-label="Giallo">${ic('card','y')} Giallo</button><button class="lvico" onclick="liveCard('${id}','r')" aria-label="Rosso">${ic('card','r')} Rosso</button><button onclick="liveOwn('${id}')">${ic('og')} Autogol</button></div>`}
+    row=`<div class="lvact"><button class="lvico" onclick="liveCard('${id}','y')" aria-label="${spw('y',x)}">${ic('card','y')} ${spw('y',x)}</button><button class="lvico" onclick="liveCard('${id}','r')" aria-label="${spw('r',x)}">${ic('card','r')} ${spw('r',x)}</button><button onclick="liveOwn('${id}')">${ic('og')} Autogol</button></div>`}
   else return '';
   const close=sel&&LIVE.assist?`liveAssist('${id}',null)`:'liveGkCancel()';
   return `<div class="lvsheet" id="lvdock"${tab==='live'?'':' hidden'}><button class="lvbk" onclick="${close}" aria-label="Chiudi"></button><div class="lvdock" role="dialog" aria-label="${title.replace(/<[^>]+>/g,'')}"><i class="lvgrab"></i><div class="lvdh"><b>${title}</b>${cancel?`<button class="s" onclick="liveGkCancel()">Chiudi</button>`:`<button class="s" onclick="liveUndo('${id}')" ${(x.events||[]).length?'':'disabled'}>${ic('undo')} Annulla</button>`}</div>${row}</div></div>`}
@@ -978,8 +996,8 @@ function liveDockHtml(x,tab){
 function liveClockHead(x,mgr){
   if(x.played)return '';const cl=x.clock||{},on=!!cl.since,used=on||+cl.base>0;if(!mgr&&!used)return '';
   const t=`<span id="lvclock" data-id="${x.id}">${lvFmt(lvElapsed(x))}</span>`;
-  const hf=lvHalf(x),ph=hf==='int'?'Intervallo':hf===2?'2° T':used?'1° T':'';
-  return mgr?`<button class="mclk" onclick="liveClock('${x.id}')" aria-label="${on?'Metti in pausa il cronometro':hf==='int'?'Inizia il secondo tempo':'Avvia il cronometro'}">${t}<i>${on?'Pausa':hf==='int'?'2° tempo':used?'Riprendi':'Avvia'}</i></button>`:`<div class="mclk">${t}${ph?`<i>${ph}</i>`:''}</div>`}
+  const q=lvPer(x),ph=q.int?'Intervallo':(q.p>1||used)?q.p+'° T':'';
+  return mgr?`<button class="mclk" onclick="liveClock('${x.id}')" aria-label="${on?'Metti in pausa il cronometro':q.int?'Inizia il '+(q.p+1)+'° tempo':'Avvia il cronometro'}">${t}<i>${on?'Pausa':q.int?(q.p+1)+'° tempo':used?'Riprendi':'Avvia'}</i></button>`:`<div class="mclk">${t}${ph?`<i>${ph}</i>`:''}</div>`}
 
 // Cronometro: salvato nella partita (clock:{base,since}), così lo vedono tutti e il minuto finisce nella cronaca.
 // Ora del server: ogni telefono corregge il proprio orologio, così il cronometro è uguale per tutti.
@@ -1156,12 +1174,12 @@ function evEdit(id,i){
   const b=S.matches.find(m=>m.id===id);if(!b)return;const x=lvEff(b),e=(x.events||[])[i];if(!e)return;
   const ps=livePlayers(x).sort((a,c)=>String(a.nick||'').localeCompare(String(c.nick||'')));
   const sel=(fid,lab,cur,none)=>`<label for="${fid}">${lab}</label><select id="${fid}">${none?`<option value="">${none}</option>`:''}${ps.map(m=>`<option value="${m.id}"${m.id===cur?' selected':''}>${esc(m.nick)}${m.pos==='P'?' (portiere)':''}</option>`).join('')}</select>`;
-  const T={g:'Gol nostro',opp:'Gol '+(x.opp||'avversario'),og:'Autogol',ps:'Rigore parato',y:'Cartellino',r:'Cartellino'}[e.k]||'Evento';
+  const T={g:'Gol nostro',opp:'Gol '+(x.opp||'avversario'),og:'Autogol',ps:'Rigore parato',y:spw('card',x),r:spw('card',x)}[e.k]||'Evento';
   let f='';
   if(e.k==='g')f=sel('ev-p','Marcatore',e.p,'Non indicato')+sel('ev-a','Assist',e.a,'Nessun assist');
   else if(e.k==='og')f=sel('ev-p','Autogol di',e.p)+sel('ev-gk','Portiere in porta',e.gk,'Non indicato');
   else if(e.k==='opp'||e.k==='ps')f=sel('ev-gk','Portiere in porta',e.gk,'Non indicato');
-  else if(e.k==='y'||e.k==='r')f=sel('ev-p','Giocatore',e.p)+`<label for="ev-k">Colore</label><select id="ev-k"><option value="y"${e.k==='y'?' selected':''}>Giallo</option><option value="r"${e.k==='r'?' selected':''}>Rosso</option></select>`;
+  else if(e.k==='y'||e.k==='r')f=sel('ev-p','Giocatore',e.p)+`<label for="ev-k">${isPN(x)?'Tipo':'Colore'}</label><select id="ev-k"><option value="y"${e.k==='y'?' selected':''}>${spw('y',x)}</option><option value="r"${e.k==='r'?' selected':''}>${spw('r',x)}</option></select>`;
   sheet(`<h2 style="margin-top:0">Correggi: ${esc(T)}</h2>${f}<label for="ev-m">Minuto</label><input id="ev-m" type="number" inputmode="numeric" min="1" max="200" placeholder="Non indicato" value="${e.m?esc(e.m):''}">
   <p class="mu" style="white-space:normal;font-size:13px">Risultato e statistiche si aggiornano da soli.</p>
   <div class="row" style="margin-top:14px"><button class="p" onclick="evSave('${id}',${i})">Salva</button><button onclick="closeSheet()">Annulla</button></div>
