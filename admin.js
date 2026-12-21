@@ -85,7 +85,7 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
     list=`<div class="adm-r" role="button" style="border:0" onclick="admGo('teams')">${ic('back')}<b style="flex:1">Tutte le squadre</b></div>
       <div class="adm-r">${admCrest(TM.logo,TM.name)}<div class="mid"><b>${esc(TM.name||'Senza nome')}</b><div class="mu">${esc(TM.owner||'')}${TM.ownerEmail?' · '+esc(TM.ownerEmail):''}</div><div class="mu">${TM.created?'Creata '+admDay(TM.created):''}${TM.code?(TM.created?' · ':'')+'codice '+esc(TM.code):''}</div></div></div>
       <div class="adm-t" style="margin-top:8px">${tl(TM.players,'Giocatori',TM.linked!=null?TM.linked+' con account':'')}${tl(TM.played,'Giocate',TM.w!=null?`${TM.w}V ${TM.d}N ${TM.l}P`:'')}${tl(TM.requests??'–','Richieste','in attesa')}</div>
-      <div class="row" style="margin:6px 0;gap:6px"><button style="flex:1" onclick="adminViewAs('${esc(TM.id)}')">Vedi come la squadra</button><button class="p" style="flex:1" onclick="adminViewAs('${esc(TM.id)}',true)">Modifica la squadra</button></div>
+      <div class="row" style="margin:6px 0;gap:6px"><button style="flex:1" onclick="adminViewAs('${esc(TM.id)}')">Vedi come la squadra</button><button class="p" style="flex:1" onclick="adminViewAs('${esc(TM.id)}',true)">Modifica la squadra</button></div>${typeof chatOpen==='function'?`<button style="width:100%;margin-bottom:6px" onclick="chatOpen('${esc(TM.id)}','adm')">${ic('chat')} Scrivi ai dirigenti</button>`:''}
       ${TM.tourns&&TM.tourns.length?`<div>${TM.tourns.map(x=>`<span class="adm-pill">${esc(x)}</span>`).join('')}</div>`:''}
       <div class="adm-sec">Profili (${P?P.length:0})</div>
       ${!P?'<p class="mu">Per vedere i profili riesegui su Supabase il file pannello-admin.sql aggiornato.</p>'
@@ -121,7 +121,7 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
       <div class="mu">${(u.teams||[]).length?esc(u.teams.join(', ')):(u.role==='tifoso'?'Tifoso':'Nessuna squadra')}</div></div>
       <div class="n">iscritto ${admDay(u.created)}<br>visto ${admDay(u.lastSeen)}</div></div>`).join('')||'<p class="mu">Nessun iscritto.</p>'}
   const tb=(k,n)=>`<button class="${ADM.tab===k?'on':''}" onclick="admGo('${k}')">${n}</button>`;
-  c.innerHTML=`<div class="adm-h"><h2>Amministratore</h2><button class="ib" onclick="ADM.data=null;adminOpen()" aria-label="Aggiorna">↻</button><button class="ib" onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
+  c.innerHTML=`<div class="adm-h"><h2>Amministratore</h2>${typeof chatAdmBtn==='function'?chatAdmBtn():''}<button class="ib" onclick="ADM.data=null;adminOpen()" aria-label="Aggiorna">↻</button><button class="ib" onclick="closeSheet()" aria-label="Chiudi">✕</button></div>
     ${ADM.err?`<p class="err">${esc(ADM.err)}</p>`:''}
     ${!D&&!ADM.err?'<p class="mu">Carico i dati…</p>':''}
     ${D?`<div class="seg">${tb('home','Riepilogo')}${tb('teams','Squadre')}${tb('users','Iscritti')}${tb('opp','Avversari')}${tb('act','Attività')}</div>
