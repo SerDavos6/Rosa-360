@@ -770,13 +770,35 @@
       const part = keys.filter(x => k.length >= 3 && (x[1].includes(k) || k.includes(x[1]))); return part.length === 1 ? part[0][0] : null;
     };
   }
+  // giorno e ora scritti nella riga («sab 28/12 ore 21:00», «28 dicembre 20.30»): li tolgo dal testo e li restituisco a parte
+  const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+  function whenTxt(line) {
+    let time = '', date = '', t = line;
+    t = t.replace(/(?:\b(ore|h|alle)\s*)?\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/gi, (all, pre, h, m) => {
+      if (time || !(pre || (['00', '15', '30', '45'].includes(m) && +h >= 8))) return all;
+      time = String(h).padStart(2, '0') + ':' + m; return ' ';
+    });
+    if (!time) t = t.replace(/\b(?:ore|h)\s*([01]?\d|2[0-3])\b(?![:.\-–]\d)/i, (all, h) => { time = String(h).padStart(2, '0') + ':00'; return ' '; });
+    const mk = (d, mo, y) => {
+      if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12)) return '';
+      const now = new Date(); let yy = y ? (+y < 100 ? 2000 + +y : +y) : now.getFullYear();
+      if (!y) { const c = new Date(yy, mo - 1, d); if (c - now < -180 * 864e5) yy++; else if (c - now > 180 * 864e5) yy--; }
+      return yy + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    };
+    t = t.replace(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2}|\d{4}))?\b/, (all, d, mo, y) => { const x = mk(+d, +mo, y); if (!x) return all; date = x; return ' '; });
+    if (!date) t = t.replace(/\b(\d{1,2})\s+(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-zì]*\.?(?:\s+(\d{4}))?\b/i, (all, d, mo, y) => { const x = mk(+d, MESI.indexOf(mo.toLowerCase()) + 1, y); if (!x) return all; date = x; return ' '; });
+    if (date || time) t = t.replace(/(^|\s)(lun|mar|mer|gio|ven|sab|dom|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\.?(?=\s|$|,)/gi, ' ').replace(/\b(ore|alle|h)\b/gi, ' ');
+    return { date, time, t: t.replace(/\s*[,|·]\s*/g, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '').trim() };
+  }
   function parseTxt(o, txt) {
     const find = teamFinder(o), gOf = n => GL(o).find(g => o.groups[g].some(y => norm(y) === norm(n))), out = [], bad = [];
-    let dn = 0;
+    let dn = 0, dd = '';
     lines(txt).forEach(line0 => {
-      const line = line0.replace(/^[\s•*·▪►✅⚽️\-–—]+/u, '').replace(/[*_]/g, '').trim();
+      const raw = line0.replace(/^[\s•*·▪►✅⚽️📅🕘\-–—]+/u, '').replace(/[*_]/g, '').trim();
+      const w = whenTxt(raw), line = w.t;
       const dm = /^(?:(\d{1,2})\s*[ªa°^]?\s*giornata|giornata\s*(?:n\.?\s*)?(\d{1,2}))\b/i.exec(line);
-      if (dm && !/\d\s*[-–—:]\s*\d.*\D/.test(line.slice(dm[0].length).replace(/^\D*$/, ''))) { dn = +(dm[1] || dm[2]); return; }
+      if (dm && !/\d\s*[-–—:]\s*\d.*\D/.test(line.slice(dm[0].length).replace(/^\D*$/, ''))) { dn = +(dm[1] || dm[2]); dd = w.date || ''; return; }
+      if (w.date && !/[a-z]{2}/i.test(line)) { dd = w.date; return; }    // riga con solo il giorno: vale per le partite sotto
       const rx = /(\d{1,2})\s*[-–—:]\s*(\d{1,2})/g; let m, hit = null;
       while ((m = rx.exec(line)) && !hit) {
         const left = line.slice(0, m.index).trim(), right = line.slice(m.index + m[0].length).trim();
@@ -788,7 +810,15 @@
           for (let i = 1; i < sp.length && !hit; i++) { const h = find(sp.slice(0, i).join(' - ')), a = find(sp.slice(i).join(' - ')); if (h && a) hit = { h, a, gh: +m[1], ga: +m[2] }; }
         }
       }
+      if (!hit && !/\d\s*[-–—:]\s*\d/.test(line)) {                       // senza punteggio: partita da giocare («Casa - Ospite», «Casa vs Ospite»)
+        const sp = line.split(/\s+(?:-|–|—|vs\.?|v\.?|contro)\s+|\s*[–—]\s*|\s+-|-\s+/i);
+        for (let i = 1; i < sp.length && !hit; i++) { const h = find(sp.slice(0, i).join(' - ')), a = find(sp.slice(i).join(' - ')); if (h && a) hit = { h, a }; }
+        if (!hit && /^\S+-\S+$/.test(line)) { const q = line.split('-'); const h = find(q[0]), a = find(q[1]); if (h && a) hit = { h, a }; }
+        if (!hit) { if ((w.date || w.time || /\s(?:vs\.?|contro)\s/i.test(line)) && /[a-z]{2}/i.test(line)) bad.push(line0.trim()); return; }
+      }
       if (!hit || norm(hit.h) === norm(hit.a)) { if (/\d\s*[-–—:]\s*\d/.test(line)) bad.push(line0.trim()); return; }
+      if (w.date || dd) hit.date = w.date || dd;
+      if (w.time) hit.time = w.time;
       const g = gOf(hit.h);
       if (hasGroups(o) && g !== gOf(hit.a)) { bad.push(line0.trim() + ' (squadre di gironi diversi)'); return; }
       if (dn) hit.dn = dn;
@@ -803,19 +833,26 @@
     if (!hasGroups(cur)) { s.pv = null; s.imp = 'Il testo incollato funziona per i risultati dei gironi; le partite del tabellone si inseriscono dal Tabellone.'; return R(); }
     const r = parseTxt(cur, txt);
     s.txt = txt; s.imp = null; s.pv = r.items.length || r.bad.length ? r : null;
-    if (!r.items.length && !r.bad.length) s.imp = 'Non ho trovato risultati nel testo. Scrivi una partita per riga, per esempio «Grossiani 3-10 Hertha».';
+    if (!r.items.length && !r.bad.length) s.imp = 'Non ho trovato partite nel testo. Scrivi una partita per riga, per esempio «Grossiani 3-10 Hertha» o, se è da giocare, «Grossiani - Hertha 28/12 21:00».';
     R();
   };
   window.trPasteOk = () => {
     const s = st(), cur = T(); if (!cur || !s.pv) return;
-    const o = clone(cur); o.res = o.res || [];
-    let nuove = 0, agg = 0;
+    const o = clone(cur); o.res = o.res || []; o.cal = o.cal || [];
+    let nuove = 0, agg = 0, dag = 0;
     s.pv.items.forEach(it => {
-      const item = { h: it.h, a: it.a, gh: it.gh, ga: it.ga }; if (it.dn) item.dn = it.dn;
-      const k = pairKey(o, item), i = o.res.findIndex(x => pairKey(o, x) === k);
+      const k = pairKey(o, it), c = o.cal.findIndex(x => pairKey(o, x) === k);
+      if (it.gh == null) {                                   // partita da giocare: va (o si aggiorna) nel calendario
+        const item = { h: it.h, a: it.a }; ['dn', 'date', 'time'].forEach(f => { if (it[f]) item[f] = it[f]; else if (c >= 0 && o.cal[c][f]) item[f] = o.cal[c][f]; });
+        if (c >= 0) o.cal[c] = item; else o.cal.push(item); dag++; return;
+      }
+      const item = { h: it.h, a: it.a, gh: it.gh, ga: it.ga }; if (it.dn) item.dn = it.dn; if (it.date) item.date = it.date; if (it.time) item.time = it.time;
+      const i = o.res.findIndex(x => pairKey(o, x) === k);
       if (i < 0) { o.res.push(item); nuove++; } else { if (!item.dn && o.res[i].dn) item.dn = o.res[i].dn; o.res[i] = item; agg++; }
+      if (c >= 0) o.cal.splice(c, 1);
     });
-    s.pv = null; s.txt = ''; s.imp = 'Salvati ' + nuove + ' risultati nuovi' + (agg ? ', ' + agg + ' aggiornati' : '') + '.';
+    const msg = []; if (nuove || agg) msg.push(nuove + (nuove === 1 ? ' risultato nuovo' : ' risultati nuovi') + (agg ? ', ' + agg + ' aggiornati' : '')); if (dag) msg.push(dag + (dag === 1 ? ' partita da giocare' : ' partite da giocare'));
+    s.pv = null; s.txt = ''; s.imp = 'Salvati ' + msg.join(' e ') + '.';
     const el = document.getElementById('tr-imp'); if (el) el.value = '';
     save(o);
   };
@@ -823,12 +860,12 @@
   function pasteCard(o) {
     const s = st(), pv = s.pv, multi = GLn(o).length > 1;
     const prev = pv ? '<div style="margin-top:10px">' + (pv.items.length ? '<b>Ho riconosciuto ' + pv.items.length + (pv.items.length === 1 ? ' partita' : ' partite') + ':</b>' +
-      pv.items.map(it => '<div class="trk"><div class="tm"><span>' + E(it.h) + '</span><b>' + it.gh + '</b></div><div class="tm"><span>' + E(it.a) + '</span><b>' + it.ga + '</b></div><span class="mu">' + E([multi && it.g ? gL(o, it.g) : '', it.dn ? 'Giornata ' + it.dn : ''].filter(Boolean).join(' · ')) + '</span></div>').join('') : '') +
+      pv.items.map(it => { const tbd = it.gh == null; return '<div class="trk"><div class="tm"><span>' + E(it.h) + '</span><b>' + (tbd ? '' : it.gh) + '</b></div><div class="tm"><span>' + E(it.a) + '</span><b>' + (tbd ? '' : it.ga) + '</b></div><span class="mu">' + E([tbd ? 'Da giocare' : '', multi && it.g ? gL(o, it.g) : '', it.dn ? 'Giornata ' + it.dn : '', dmy(it.date), it.time].filter(Boolean).join(' · ')) + '</span></div>'; }).join('') : '') +
       (pv.bad.length ? '<p style="white-space:normal;color:var(--dg);margin:10px 0 0"><b>Non capisco queste righe (' + pv.bad.length + '):</b> ' + pv.bad.map(E).join(' · ') + '. Controlla i nomi delle squadre.</p>' : '') +
-      '<p style="margin:10px 0 0">' + (pv.items.length ? '<button class="p" onclick="trPasteOk()">Salva ' + pv.items.length + (pv.items.length === 1 ? ' risultato' : ' risultati') + '</button> ' : '') + '<button class="s" onclick="trPasteNo()">Annulla</button></p></div>' : '';
-    return '<div class="card"><b>Incolla i risultati</b><p class="mu" style="white-space:normal">Copia i risultati da WhatsApp, dal sito o da dove li hai e incollali qui: una partita per riga, per esempio «Grossiani 3-10 Hertha». Una riga «Giornata 2» vale per le partite sotto. I nomi possono essere abbreviati. Prima di salvare vedi cosa ho capito.</p>' +
-      '<textarea id="tr-imp" rows="5" style="width:100%" placeholder="Giornata 1&#10;Grossiani 3-10 Hertha&#10;Jägerkusen 9-7 Kefir">' + E(s.txt || '') + '</textarea>' +
-      '<p style="margin:10px 0 0"><button class="p" onclick="trPaste()">Leggi i risultati</button></p>' + (s.imp ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(s.imp) + '</b></p>' : '') + prev + '</div>';
+      '<p style="margin:10px 0 0">' + (pv.items.length ? '<button class="p" onclick="trPasteOk()">Salva ' + pv.items.length + (pv.items.length === 1 ? ' partita' : ' partite') + '</button> ' : '') + '<button class="s" onclick="trPasteNo()">Annulla</button></p></div>' : '';
+    return '<div class="card"><b>Incolla risultati e partite da giocare</b><p class="mu" style="white-space:normal">Copia i risultati da WhatsApp, dal sito o da dove li hai e incollali qui: una partita per riga, per esempio «Grossiani 3-10 Hertha». Per le partite da giocare scrivi le squadre senza gol, con giorno e ora se li sai: «Grossiani - Hertha 28/12 21:00». Una riga «Giornata 2» (o con solo il giorno) vale per le partite sotto. I nomi possono essere abbreviati. Prima di salvare vedi cosa ho capito.</p>' +
+      '<textarea id="tr-imp" rows="5" style="width:100%" placeholder="Giornata 1&#10;Grossiani 3-10 Hertha&#10;Jägerkusen - Kefir 28/12 21:00">' + E(s.txt || '') + '</textarea>' +
+      '<p style="margin:10px 0 0"><button class="p" onclick="trPaste()">Leggi le partite</button></p>' + (s.imp ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(s.imp) + '</b></p>' : '') + prev + '</div>';
   }
   // ---------- importazione da testo incollato (risposta JSON del sito dei risultati) ----------
   function jsonObjs(t) {            // estrae tutti gli oggetti/array JSON presenti nel testo (anche più risposte incollate di seguito)
