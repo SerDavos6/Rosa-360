@@ -149,8 +149,8 @@ function recordsHtml(t){const r=records(t.id);if(!r)return '';
     r.most&&(+r.most.gf||0)+(+r.most.ga||0)>0?card('grid','Partita con più gol',(+r.most.gf||0)+(+r.most.ga||0)+' gol',E(r.most.gf)+'–'+E(r.most.ga)+' vs '+E(r.most.opp),r.most.id):'',
     r.top?card('star','Più gol in una partita',r.top.g,E(r.top.m.nick)+' vs '+E(r.top.x.opp),r.top.x.id):'',
     r.run&&r.run.n>1?card('ball','In gol di fila',r.run.n+' partite',E(r.run.m.nick)):'',
-    r.bad?card('card','Più cartellini',r.bad.y+r.bad.r,E(r.bad.m.nick)+' · '+r.bad.y+' gialli'+(r.bad.r?', '+r.bad.r+(r.bad.r>1?' rossi':' rosso'):'')):'',
-    r.fair&&r.fair.p>=5?card('rvthumb','Mai un cartellino',r.fair.p+' presenze',E(r.fair.m.nick)):'',
+    r.bad?card('card',SPORT==='pallanuoto'?'Più espulsioni':'Più cartellini',r.bad.y+r.bad.r,E(r.bad.m.nick)+' · '+r.bad.y+' '+spw('ys')+(r.bad.r?', '+r.bad.r+' '+(r.bad.r>1?spw('rs'):SPORT==='pallanuoto'?'esp. definitiva':'rosso'):'')):'',
+    r.fair&&r.fair.p>=5?card('rvthumb',SPORT==='pallanuoto'?'Mai espulso':'Mai un cartellino',r.fair.p+' presenze',E(r.fair.m.nick)):'',
     r.cs?card('glove','Porta inviolata',r.cs,r.cs===1?'partita senza gol subiti':'partite senza gol subiti'):''
   ].filter(Boolean).join('');
   return `<h2>Record e curiosità · ${E(seasonTxt())}</h2><div class="rv-recs">${out}</div>`}
@@ -228,7 +228,7 @@ window.rvNudge=function(id){const x=S.matches.find(m=>m.id===id);if(!x)return;co
   const txt=`⚽ ${T.name||'Squadra'} vs ${x.opp} · ${dshort(x.date)}${d.time?' ore '+d.time:''}\nSiamo in ${ok}, ne servono almeno ${min}: mancano ${min-ok}!${wait.length?'\nNon hanno ancora risposto: '+wait.join(', '):''}\nConfermate su Rosa 360 👉 ${location.origin}`;
   window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank','noopener')};
 window.rvMin=function(id){const T=S.teams.find(t=>t.id===S.tid);if(!T)return;const x=S.matches.find(m=>m.id===id)||{tid:T.id},n=matchSize(x),cur=minFor(T,x);S.rvMinN=n;
-  sheet(`<h2 style="margin-top:0">Giocatori minimi</h2><p class="mu" style="white-space:normal">Per le partite di calcio a ${n}: sotto questo numero di conferme, nei 3 giorni prima della partita compare l’avviso in Home.</p><div class="stp" style="justify-content:center;margin:14px 0"><div><button type="button" onclick="stp('rv-min',-1)">−</button><input type="number" inputmode="numeric" min="1" max="30" id="rv-min" value="${cur}"><button type="button" onclick="stp('rv-min',1)">+</button></div></div><div class="row"><button class="p" onclick="rvMinSave()">Salva</button><button onclick="closeSheet()">Annulla</button></div>`)};
+  sheet(`<h2 style="margin-top:0">Giocatori minimi</h2><p class="mu" style="white-space:normal">Per le partite ${SPORT==='pallanuoto'?'di pallanuoto':'di calcio a '+n}: sotto questo numero di conferme, nei 3 giorni prima della partita compare l’avviso in Home.</p><div class="stp" style="justify-content:center;margin:14px 0"><div><button type="button" onclick="stp('rv-min',-1)">−</button><input type="number" inputmode="numeric" min="1" max="30" id="rv-min" value="${cur}"><button type="button" onclick="stp('rv-min',1)">+</button></div></div><div class="row"><button class="p" onclick="rvMinSave()">Salva</button><button onclick="closeSheet()">Annulla</button></div>`)};
 window.rvMinSave=async function(){const n=Math.max(1,Math.min(30,parseInt(document.getElementById('rv-min').value,10)||7)),T=S.teams.find(t=>t.id===S.tid);if(!T)return;
   const k=S.rvMinN||teamSize(T),ms={...(T.minPs||{}),[k]:n};try{await S.db.doc('teams/'+T.id).update({minPs:ms});T.minPs=ms;closeSheet();toast('Minimo aggiornato',true);render()}catch(e){toast('Salvataggio non riuscito: riprova.')}};
 
@@ -246,7 +246,7 @@ window.rvCmp=function(id){const m=S.members.find(x=>x.id===id);if(!m)return;cons
 window.rvCmpShow=function(ia,ib){const A=S.members.find(x=>x.id===ia),B=S.members.find(x=>x.id===ib);if(!A||!B)return;
   const sA=stats(A),sB=stats(B),ms=playedSeason(A.tid).filter(offMatch),avg=m=>{const g=ms.filter(x=>(x.present||[]).includes(m.id));return g.length?g.reduce((t,x)=>t+vote((x.stats||{})[m.id]),0)/g.length:0},
     mv=m=>ms.filter(x=>{const b=typeof mvp==='function'?mvp(x):null;return b&&b.m&&b.m.id===m.id}).length,both=ms.filter(x=>(x.present||[]).includes(A.id)&&(x.present||[]).includes(B.id)),br=teamRec(both);
-  const rows=[['Overall',ovr(A),ovr(B)],['Presenze',sA.p,sB.p],['Gol',sA.g,sB.g],['Assist',sA.a,sB.a],['Gol a partita',sA.p?sA.g/sA.p:0,sB.p?sB.g/sB.p:0,2],['Media voto',avg(A),avg(B),1],['Migliore in campo',mv(A),mv(B)],['Cartellini',(sA.y||0)+(sA.r||0),(sB.y||0)+(sB.r||0),0,true]];
+  const rows=[['Overall',ovr(A),ovr(B)],['Presenze',sA.p,sB.p],['Gol',sA.g,sB.g],['Assist',sA.a,sB.a],['Gol a partita',sA.p?sA.g/sA.p:0,sB.p?sB.g/sB.p:0,2],['Media voto',avg(A),avg(B),1],['Migliore in campo',mv(A),mv(B)],[SPORT==='pallanuoto'?'Espulsioni':'Cartellini',(sA.y||0)+(sA.r||0),(sB.y||0)+(sB.r||0),0,true]];
   const f=(v,d)=>d?v.toFixed(d).replace('.',','):v;
   const row=([l,a,b,d,low])=>{const mx=Math.max(a,b)||1,wa=low?a<b:a>b,wb=low?b<a:b>a;return `<div class="rv-row"><span class="rv-l">${l}</span><span class="rv-n${wa?' w':''}">${f(a,d)}</span><span class="rv-b"><i><u class="${wa?'w':''}" style="width:${a/mx*100}%"></u></i><i><u class="${wb?'w':''}" style="width:${b/mx*100}%"></u></i></span><span class="rv-n${wb?' w':''}">${f(b,d)}</span></div>`};
   const P=m=>`<div class="rv-p">${av(m,'rv-lg')}<b>${E(m.nick)}</b><span>${E(m.pos||'')}${m.num?' · #'+E(m.num):''}</span></div>`;
@@ -290,7 +290,7 @@ function rvBadgeCalc(m,over){const all=S.matches.filter(x=>x.tid===m.tid).map(x=
   return {sr,rg,ga,sp,se,spn:sl.length,fp,sa,p:mine.length,g,y,r}}
 function rvBadgeKeys(c){return [c.sr>=3&&'rvsr',c.rg>0&&'rvrg',c.ga>0&&'rvga',c.sp&&'rvsp',c.fp>=10&&'rvfp',c.sa>=3&&'rvsa',c.p>=100?'rvb100':c.p>=50&&'rvb50',c.g>=50?'rvl50':c.g>=25&&'rvl25',c.y>=10?'rvy10':c.y>=5&&'rvy5',c.r>0&&'rvred'].filter(Boolean)}
 function rvBadgeNote(k,c){return {rvsr:c.sr>3?'Record: '+c.sr+' partite di fila in gol':'In gol 3 partite di fila',rvrg:'3 assist in una partita'+(c.rg>1?' · ×'+c.rg:''),rvga:'Gol + assist in una partita'+(c.ga>1?' · ×'+c.ga:''),
-  rvsp:'Tutte le partite '+c.se,rvfp:c.fp+' partite di fila senza cartellini',rvsa:c.sa+' porte inviolate',rvb50:c.p+' presenze',rvb100:c.p+' presenze',rvl25:c.g+' gol',rvl50:c.g+' gol',rvy5:c.y+' gialli',rvy10:c.y+' gialli',rvred:c.r>1?c.r+' rossi':'Un rosso'}[k]}
+  rvsp:'Tutte le partite '+c.se,rvfp:c.fp+' partite di fila senza '+spw('cards'),rvsa:c.sa+' porte inviolate',rvb50:c.p+' presenze',rvb100:c.p+' presenze',rvl25:c.g+' gol',rvl50:c.g+' gol',rvy5:c.y+' '+spw('ys'),rvy10:c.y+' '+spw('ys'),rvred:c.r>1?c.r+' '+spw('rs'):SPORT==='pallanuoto'?'Una esp. definitiva':'Un rosso'}[k]}
 
 // Capocannoniere e Assistman sono titoli di stagione: nella stagione scelta vale chi è in testa,
 // e chi li ha vinti in stagioni passate li tiene, con l'elenco delle stagioni (in "tutte le stagioni" si vedono tutti i titoli).

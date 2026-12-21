@@ -126,7 +126,7 @@ async function cardAlt(layout,ctx,P,team,logo,m){
   const diff=ss?(ss.gf-ss.gs>0?'+':'')+(ss.gf-ss.gs):'',gpp=t.p?(t.g/t.p).toFixed(2):'0';
   const four=S0?[[ss.p,'PRESENZE'],[ss.v,'VITTORIE'],[ss.pct+'%','% VITTORIE'],[diff,'DIFF. RETI']]:[[o,'OVERALL'],[t.g,'GOL'],[t.a,'ASSIST'],[t.p,'PRESENZE']];
   const six=S0?[['Presenze',ss.p],['Vittorie',ss.v],['Pareggi',ss.n],['Sconfitte',ss.s],['% vittorie',ss.pct+'%'],['Gol fatti / subiti',ss.gf+' / '+ss.gs]]
-    :[['Overall',o],['Presenze',t.p],['Gol',t.g],['Assist',t.a],['Gol a partita',gpp],['Cartellini',(t.y||0)+' gialli · '+(t.r||0)+' rossi']];
+    :[['Overall',o],['Presenze',t.p],['Gol',t.g],['Assist',t.a],['Gol a partita',gpp],[SPORT==='pallanuoto'?'Espulsioni':'Cartellini',(t.y||0)+' '+spw('ys')+' · '+(t.r||0)+' '+spw('rs')]];
   const fitTxt=(txt,max,size,min)=>{let s=size;do{ctx.font=`700 ${s}px Oswald, sans-serif`;s-=4}while(ctx.measureText(txt).width>max&&s>min);return s};
   if(layout==='numeri'){
     statHead(ctx,P,team,logo,(S0?'IL DIRIGENTE':'IL GIOCATORE')+' · '+seasonLabel().toUpperCase());
@@ -176,7 +176,7 @@ function shareRecap(id,tour){const m=S.members.find(x=>x.id===id);if(!m)return;
   const f=tour?(x=>(x.tourn||'Amichevoli')===tour):null,slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   shareImage('Riepilogo di '+m.nick+(tour?' · '+tour:''),(tour?'torneo-'+slug(tour)+'-':'stagione-')+m.nick,async(ctx,P,team,logo)=>{
   const t=stats(m,f),o=ovr(m,f),gm=S.matches.filter(x=>x.tid===m.tid&&x.played&&inSeason(x)&&(!f||f(x))&&(x.present||[]).includes(m.id)),mv=gm.filter(x=>{const b=mvp(x);return b&&b.m.id===m.id}).length,best=gm.map(x=>({x,r:rate((x.stats||{})[m.id]||{})})).sort((a,b)=>b.r-a.r)[0];
-  const kick=tour?String(tour).toUpperCase()+(activeSeason()==='all'?'':' · '+seasonLabel()):'LA MIA STAGIONE · '+seasonLabel(),tiles=[[o,'OVERALL'],[t.p,'PRESENZE'],[t.g,'GOL'],[t.a,'ASSIST'],[t.p?(t.g/t.p).toFixed(2):'0.00','GOL/PART.'],[mv,'MVP'],[t.y,'GIALLI'],[t.r,'ROSSI'],m.pos==='P'?[t.gs,'SUBITI']:[t.og,'AUTOGOL']],foot=tour&&tour!=='Amichevoli'?'Che torneo!':'Che stagione!';
+  const kick=tour?String(tour).toUpperCase()+(activeSeason()==='all'?'':' · '+seasonLabel()):'LA MIA STAGIONE · '+seasonLabel(),tiles=[[o,'OVERALL'],[t.p,'PRESENZE'],[t.g,'GOL'],[t.a,'ASSIST'],[t.p?(t.g/t.p).toFixed(2):'0.00','GOL/PART.'],[mv,'MVP'],[t.y,spw('ys').toUpperCase()],[t.r,SPORT==='pallanuoto'?'ESP. DEF.':'ROSSI'],m.pos==='P'?[t.gs,'SUBITI']:[t.og,'AUTOGOL']],foot=tour&&tour!=='Amichevoli'?'Che torneo!':'Che stagione!';
   if(ctx.canvas.height<1920){// Post 4:5 (1080×1350): intestazione compatta, foto e nome affiancati, stessa griglia di 9 numeri
     statHead(ctx,P,team,logo,kick,24);await drawAv(ctx,m,250,470,125,P);
     const nm=(m.nick||'').toUpperCase();let fs=100;ctx.textAlign='left';ctx.fillStyle=P.text;do{ctx.font=`700 ${fs}px Oswald, sans-serif`;fs-=4}while(ctx.measureText(nm).width>570&&fs>48);ctx.fillText(nm,415,475);
@@ -339,7 +339,8 @@ function playerViz(m){if(!m||m.role!=='giocatore')return '';
 // Squalifica: automatica per la partita successiva dello stesso torneo dopo un rosso (o due gialli) nella partita precedente.
 const avDay=()=>{const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0')};
 function injUntil(m,day){return m&&m.inj&&m.inj>=(day||avDay())?m.inj:''}
-function suspFor(m,x){if(!m||!x||!x.tourn||x.played)return false;
+// Pallanuoto: niente squalifica automatica (le espulsioni non portano da sole alla squalifica).
+function suspFor(m,x){if(!m||!x||!x.tourn||x.played||isPN(x))return false;
   const prev=(S.matches||[]).filter(p=>p.tid===x.tid&&p.id!==x.id&&p.played&&p.tourn===x.tourn&&p.date&&p.date<=x.date).sort((a,b)=>a.date<b.date?1:-1)[0];
   const s=prev&&(prev.stats||{})[m.id];return !!(s&&(+s.r>0||+s.y>=2))}
 function nextOf(tid){const d=avDay();return (S.matches||[]).filter(x=>x.tid===tid&&!x.played&&x.date>=d).sort((a,b)=>a.date<b.date?-1:1)[0]||null}

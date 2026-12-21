@@ -1263,6 +1263,9 @@
 
   // formato del torneo: calcio a 5, 7, 8 o 11 e minuti per tempo (vuoto = 25, 45 nel calcio a 11)
   function sizeFields(cur, half, onSize, onHalf, hid) {
+    // pallanuoto: niente scelta del formato (si gioca sempre in 7), 4 tempi da 8 minuti se non indicato
+    if (SPORT === 'pallanuoto') return '<p class="mu" style="white-space:normal">Pallanuoto: 7 in acqua (portiere + 6), 4 tempi.</p>' +
+      '<label for="' + hid + '">Minuti per tempo (facoltativo)</label><input id="' + hid + '" type="number" min="1" max="60" inputmode="numeric" placeholder="8" value="' + E(half || '') + '"' + (onHalf ? ' oninput="' + onHalf + '"' : '') + '>';
     return '<label>Si gioca a</label><div class="seg" role="radiogroup" id="' + hid + '-sz">' + SIZES.map(n => '<button type="button" role="radio" data-n="' + n + '" aria-checked="' + (n === cur) + '" class="' + (n === cur ? 'on' : '') + '" onclick="' + onSize + '">' + n + '</button>').join('') + '</div>' +
       '<p class="mu" style="white-space:normal">Le partite di questo torneo useranno da sole i moduli, la formazione e il campo del calcio a ' + cur + '.</p>' +
       '<label for="' + hid + '">Minuti per tempo (facoltativo)</label><input id="' + hid + '" type="number" min="1" max="60" inputmode="numeric" placeholder="' + (cur === 11 ? 45 : 25) + '" value="' + E(half || '') + '"' + (onHalf ? ' oninput="' + onHalf + '"' : '') + '>';
