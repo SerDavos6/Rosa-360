@@ -121,13 +121,18 @@
   }
   // ---------- tornei condivisi tra squadre (funzioni stour_* in supabase/tornei-condivisi.sql) ----------
   const SH = {}, SHP = {};   // codice → { data, teams, matches, at }; caricamenti in corso
+  // Salvataggi in corso per codice: { n: quanti ne sono partiti, busy: quanti non hanno ancora risposto, q: coda }.
+  // Una lettura partita prima della fine di un salvataggio riporterebbe sullo schermo i dati vecchi: si scarta e si rilegge alla fine.
+  const SHW = {};
+  const shW = code => (SHW[code] = SHW[code] || { n: 0, busy: 0, q: Promise.resolve() });
   const rpc = (f, a) => (typeof sb !== 'undefined' ? sb.rpc(f, a) : Promise.resolve({ error: { message: 'non disponibile' } }));
   const rpcErr = e => { const m = (e && e.message) || 'errore'; return /function .* does not exist|Could not find the function/i.test(m) ? 'manca la funzione nel database: esegui supabase/tornei-condivisi.sql' : m; };
   function shLoad(code, force) {
-    const c = SH[code]; if (SHP[code] || (!force && c && Date.now() - c.at < 60000)) return;
+    const c = SH[code], w = shW(code), n0 = w.n; if (SHP[code] || w.busy || (!force && c && Date.now() - c.at < 60000)) return;
     SHP[code] = 1;
     rpc('stour_get', { p_id: code }).then(r => {
       delete SHP[code];
+      if (w.n !== n0) return shLoad(code, true);   // nel frattempo è partito un salvataggio (se non è finito, rilegge lui)
       if (r.error) SH[code] = Object.assign(SH[code] || {}, { err: rpcErr(r.error), at: Date.now() });
       else if (!r.data) SH[code] = { gone: true, at: Date.now() };
       else SH[code] = { data: r.data.data || {}, teams: r.data.teams || [], matches: r.data.matches || [], owner: r.data.owner, at: Date.now() };
@@ -180,8 +185,22 @@
     return (ng === 1 ? 'Campionato' : ng + ' gironi') + ' · ' + (legsOf(o) === 2 ? 'andata e ritorno' : 'solo andata') + (+o.q > 0 ? ' · poi eliminazione diretta (primi ' + o.q + (ng > 1 ? ' per girone' : '') + ')' : '');
   }
 
+  // salva una modifica del torneo condiviso, una alla volta nell'ordine in cui sono state fatte; poi rilegge i dati dal database
+  function shSave(code, tid, data) {
+    const w = shW(code); w.n++; w.busy++;
+    const job = w.q.then(() => rpc('stour_save', { p_id: code, p_tid: tid, p_data: data })).then(r => (r && r.error) || null, e => e || { message: 'errore' }).then(err => {
+      w.busy--;
+      if (err) toast('Salvataggio non riuscito: ' + rpcErr(err));
+      shLoad(code, true);
+      return !err;
+    });
+    w.q = job;
+    return job;
+  }
+  // restituisce una promessa: true se il database ha confermato, false se il salvataggio non è riuscito
   function save(o) {
-    const t = team(); if (!t) return;
+    const t = team(); if (!t) return Promise.resolve(false);
+    delete st().fd; delete st().dd;   // le bozze non salvate si riferiscono ai dati di prima
     delete st().ed;   // qualsiasi salvataggio chiude la modifica in corso (gli indici dei risultati possono cambiare)
     const cl = clone(unview(o)), patch = {};
     if (cl.sh) {                                   // torneo condiviso: si salva nel database comune
@@ -194,13 +213,20 @@
         t.tourns = Object.assign({}, t.tourns, { [cl.id]: { sh: code, name: data.name, size: data.size, half: data.half } });
         Promise.resolve(S.db.doc('teams/' + t.id).update({ tourns: t.tourns })).catch(() => {});
       }
-      rpc('stour_save', { p_id: code, p_tid: t.id, p_data: data }).then(r => { if (r.error) { toast('Salvataggio non riuscito: ' + rpcErr(r.error)); shLoad(code, true); } });
-      return R();
+      const done = shSave(code, t.id, data);
+      R();
+      return done;
     }
+    const old = { tourns: t.tourns || {} }, id0 = cl.id; if (t.tourn) old.tourn = t.tourn;
     if (cl.id === 'legacy') { cl.id = newId(); st().id = cl.id; patch.tourn = null; t.tourn = null; }
     t.tourns = Object.assign({}, t.tourns || {}, { [cl.id]: cl }); patch.tourns = t.tourns;
-    Promise.resolve(S.db.doc('teams/' + t.id).update(patch)).catch(e => toast('Salvataggio non riuscito: ' + ((e && (e.message || e.code)) || 'errore')));
+    const done = Promise.resolve(S.db.doc('teams/' + t.id).update(patch)).then(() => true, e => { toast('Salvataggio non riuscito: ' + ((e && (e.message || e.code)) || 'errore'));
+      const c = S.teams.find(x => x.id === t.id);   // non salvato: a schermo tornano i dati di prima
+      if (c && JSON.stringify(c.tourns) === JSON.stringify(patch.tourns)) { Object.assign(c, old); if (st().id === cl.id) st().id = id0; R(); }
+      return false;
+    });
     R();
+    return done;
   }
 
   // ---------- calcoli ----------
@@ -661,7 +687,11 @@
     return '<div class="card"><b>Torneo condiviso</b><p class="mu" style="white-space:normal">Codice da mandare alle altre squadre: <b style="font-size:17px;letter-spacing:.08em;color:var(--tx)">' + E(o.sh) + '</b>. Lo trovano anche cercando il nome in «Nuovo torneo».</p>' +
       '<p class="mu" style="white-space:normal;margin-bottom:0">Squadre registrate collegate (' + reg.length + '): ' + (reg.length ? reg.map(n => E(n) + (lk[norm(n)] && lk[norm(n)].name && nn(lk[norm(n)].name) !== nn(n) ? ' (' + E(lk[norm(n)].name) + ')' : '')).join(', ') : 'nessuna') + '.</p></div>';
   }
+  // bozza del modulo in fondo: come per la giornata, quello che è scritto resta se l'app si ridisegna
+  const FF = { h: 'tr-h', a: 'tr-a', gh: 'tr-gh', ga: 'tr-ga', dn: 'tr-dn', date: 'tr-dt', time: 'tr-tm' };
+  window.trFormIn = g => { const o = T(), v = {}; if (!o) return; Object.keys(FF).forEach(k => { v[k] = val(FF[k]); }); st().fd = { k: dayKey(o, g) + '|' + val('tr-ed'), v }; };
   window.trAddRes = () => {
+    blurIn('tr-form');
     const o = clone(T()), h = val('tr-h'), a = val('tr-a'), gh = num(val('tr-gh')), ga = num(val('tr-ga'));
     if (!h || !a || h === a) return toast('Scegli due squadre diverse.');
     const date = val('tr-dt') || '', time = val('tr-tm') || '', dn0 = num(val('tr-dn'));
@@ -713,12 +743,20 @@
     while (rows.length < per) rows.push({});
     return rows;
   }
+  // Bozza della giornata (s.dd): quello che si sta scrivendo e non è ancora salvato. L'app si ridisegna da sola quando arrivano dati nuovi
+  // e senza bozza i gol già scritti sparirebbero prima di premere Salva.
+  const dayKey = (o, g) => [S.tid, o.id, o.__ph || 0, g].join('|');
+  const dayRead = () => [...document.querySelectorAll('#tr-day .trd')].map(el => {
+    const f = c => el.querySelector(c).value;
+    return { h: f('.trd-h'), a: f('.trd-a'), gh: f('.trd-gh'), ga: f('.trd-ga'), date: f('.trd-dt'), time: f('.trd-tm'), ok: el.dataset.ok || '', cal: el.dataset.cal || '' };
+  });
+  window.trDayIn = (g, dn) => { const o = T(); if (o) st().dd = { k: dayKey(o, g), dn: +dn, rows: dayRead() }; };
   function dayCard(o, g, multi) {
-    const s = st(), names = o.groups[g], tot = nDays(o, g);
-    const dn = s.gd && s.gd.g === g && s.gd.dn >= 1 && s.gd.dn <= tot ? s.gd.dn : nextDay(o, g);
-    const rows = dayRows(o, g, dn), opts = cur => '<option value="">–</option>' + names.map(n => '<option' + (cur && norm(cur) === norm(n) ? ' selected' : '') + '>' + E(n) + '</option>').join('');
+    const s = st(), names = o.groups[g], tot = nDays(o, g), dd = s.dd && s.dd.k === dayKey(o, g) ? s.dd : null;
+    const dn = s.gd && s.gd.g === g && s.gd.dn >= 1 && s.gd.dn <= tot ? s.gd.dn : dd && dd.dn <= tot ? dd.dn : nextDay(o, g);
+    const rows = dd && dd.dn === dn ? dd.rows : dayRows(o, g, dn), opts = cur => '<option value="">–</option>' + names.map(n => '<option' + (cur && norm(cur) === norm(n) ? ' selected' : '') + '>' + E(n) + '</option>').join('');
     const nav = (d, lab, dis) => '<button class="s" style="min-width:44px" aria-label="' + lab + '"' + (dis ? ' disabled' : '') + ' onclick="trGd(\'' + g + '\',' + d + ')">' + (d < dn ? '‹' : '›') + '</button>';
-    return '<div class="card" id="tr-day"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">Giornata ' + dn + (multi ? ' · ' + E(gL(o, g)) : '') + '</h3>' + nav(dn - 1, 'Giornata precedente', dn <= 1) + nav(dn + 1, 'Giornata successiva', dn >= tot) + '</div>' +
+    return '<div class="card" id="tr-day" oninput="trDayIn(\'' + g + '\',' + dn + ')"><div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">Giornata ' + dn + (multi ? ' · ' + E(gL(o, g)) : '') + '</h3>' + nav(dn - 1, 'Giornata precedente', dn <= 1) + nav(dn + 1, 'Giornata successiva', dn >= tot) + '</div>' +
       '<p class="mu" style="white-space:normal;margin:6px 0 8px">Scrivi i gol delle partite giocate. Per quelle ancora da giocare lascia vuoti i gol e metti giorno e ora: le vedi in «Prossime partite». Se una partita è diversa dal calendario, cambia le squadre della riga.</p>' +
       rows.map((r, i) => '<div class="trd" data-ok="' + E(r.ok || '') + '" data-cal="' + (r.cal ? 1 : '') + '"><select aria-label="Casa, partita ' + (i + 1) + '" class="trd-h">' + opts(r.h) + '</select>' +
         '<input aria-label="Gol casa" class="trd-gh" type="number" min="0" max="99" inputmode="numeric" value="' + (r.gh != null ? E(r.gh) : '') + '">' +
@@ -727,9 +765,13 @@
         '<div class="trd-w"><input aria-label="Giorno, partita ' + (i + 1) + '" class="trd-dt" type="date" value="' + E(r.date || '') + '"><input aria-label="Ora, partita ' + (i + 1) + '" class="trd-tm" type="time" value="' + E(r.time || '') + '"></div></div>').join('') +
       '<p style="margin:12px 0 0"><button class="p" onclick="trSaveDay(\'' + g + '\',' + dn + ')">Salva la giornata ' + dn + '</button></p></div>';
   }
+  // sull'iPhone toccare un tasto non toglie il cursore dal campo, e il campo con il cursore non viene aggiornato dal ridisegno
+  const blurIn = id => { const a = document.activeElement, c = document.getElementById(id); if (a && c && c.contains(a)) a.blur(); };
   window.trGd = (g, dn) => { st().gd = { g, dn: +dn }; R(); };
   window.trSaveDay = (g, dn) => {
     const cur = T(); if (!cur) return;
+    blurIn('tr-day');
+    const draft = { k: dayKey(cur, g), dn: +dn, rows: dayRead() };
     const o = clone(cur), rows = [...document.querySelectorAll('#tr-day .trd')], add = [], drop = new Set(), seen = new Set(), sch = [];
     const names = o.groups[g] || [], inG = n => names.some(x => norm(x) === norm(n));
     for (const el of rows) {
@@ -754,9 +796,11 @@
     o.cal = (o.cal || []).filter(r => !(r.dn === +dn && inG(r.h) && inG(r.a)) && !both.some(x => pairKey(o, x) === pairKey(o, r)));
     o.cal.push(...sch);
     const s = st(); s.gd = add.length >= Math.floor(o.groups[g].length / 2) ? null : { g, dn: +dn };   // giornata completa: si passa alla prossima da inserire
-    save(o);
     const parts = []; if (add.length) parts.push(add.length + (add.length === 1 ? ' risultato' : ' risultati')); if (sch.length) parts.push(sch.length + (sch.length === 1 ? ' partita da giocare' : ' partite da giocare'));
-    toast('Giornata ' + dn + ' salvata' + (parts.length ? ': ' + parts.join(' e ') + '.' : '.'), true);
+    save(o).then(ok => {
+      if (ok) return toast('Giornata ' + dn + ' salvata' + (parts.length ? ': ' + parts.join(' e ') + '.' : '.'), true);
+      if (!s.dd) { s.dd = draft; s.gd = { g, dn: +dn }; R(); }   // non salvata: i gol scritti tornano al loro posto, basta riprovare
+    });
   };
 
   // ---------- risultati incollati come testo (da WhatsApp, dal sito, da un foglio…) ----------
@@ -856,6 +900,7 @@
     const el = document.getElementById('tr-imp'); if (el) el.value = '';
     save(o);
   };
+  window.trTxt = v => { st().txt = v; };   // il testo resta anche se l'app si ridisegna mentre si scrive
   window.trPasteNo = () => { st().pv = null; R(); };
   function pasteCard(o) {
     const s = st(), pv = s.pv, multi = GLn(o).length > 1;
@@ -864,7 +909,7 @@
       (pv.bad.length ? '<p style="white-space:normal;color:var(--dg);margin:10px 0 0"><b>Non capisco queste righe (' + pv.bad.length + '):</b> ' + pv.bad.map(E).join(' · ') + '. Controlla i nomi delle squadre.</p>' : '') +
       '<p style="margin:10px 0 0">' + (pv.items.length ? '<button class="p" onclick="trPasteOk()">Salva ' + pv.items.length + (pv.items.length === 1 ? ' partita' : ' partite') + '</button> ' : '') + '<button class="s" onclick="trPasteNo()">Annulla</button></p></div>' : '';
     return '<div class="card"><b>Incolla risultati e partite da giocare</b><p class="mu" style="white-space:normal">Copia i risultati da WhatsApp, dal sito o da dove li hai e incollali qui: una partita per riga, per esempio «Grossiani 3-10 Hertha». Per le partite da giocare scrivi le squadre senza gol, con giorno e ora se li sai: «Grossiani - Hertha 28/12 21:00». Una riga «Giornata 2» (o con solo il giorno) vale per le partite sotto. I nomi possono essere abbreviati. Prima di salvare vedi cosa ho capito.</p>' +
-      '<textarea id="tr-imp" rows="5" style="width:100%" placeholder="Giornata 1&#10;Grossiani 3-10 Hertha&#10;Jägerkusen - Kefir 28/12 21:00">' + E(s.txt || '') + '</textarea>' +
+      '<textarea id="tr-imp" rows="5" style="width:100%" oninput="trTxt(this.value)" placeholder="Giornata 1&#10;Grossiani 3-10 Hertha&#10;Jägerkusen - Kefir 28/12 21:00">' + E(s.txt || '') + '</textarea>' +
       '<p style="margin:10px 0 0"><button class="p" onclick="trPaste()">Leggi le partite</button></p>' + (s.imp ? '<p style="white-space:normal;margin:10px 0 0"><b>' + E(s.imp) + '</b></p>' : '') + prev + '</div>';
   }
   // ---------- importazione da testo incollato (risposta JSON del sito dei risultati) ----------
@@ -909,6 +954,7 @@
     s.imp = 'Importate ' + nuove + ' partite nuove, ' + agg + ' aggiornate.' + (nonConf ? ' Saltate ' + nonConf + ' senza risultato confermato' + (diag.length ? ' — es. ' + diag.join('; ') : '') + '.' : '') +
       (fasi ? ' Ignorate ' + fasi + ' partite che non sono dei gironi (fasi finali: per ora a mano).' : '') +
       (partiteNo.length ? ' NON importate perché una squadra ha un nome diverso (' + partiteNo.length + '): ' + partiteNo.join('; ') + '. Nomi del sito da correggere in Impostazioni: ' + [...sconosciute].join(', ') + '.' : '');
+    s.txt = '';
     save(o);
   };
   window.trSaveSettings = () => {
@@ -940,8 +986,8 @@
     st().imp = ''; save(o);
     toast('Torneo aggiornato' + (lost ? ' (' + lost + ' risultati di squadre tolte eliminati)' : ''), true);
   };
-  window.trEditRes = i => { st().ed = i; R(); setTimeout(() => { const f = document.getElementById('tr-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); };
-  window.trEdCancel = () => { delete st().ed; R(); };
+  window.trEditRes = i => { delete st().fd; st().ed = i; R(); setTimeout(() => { const f = document.getElementById('tr-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); };
+  window.trEdCancel = () => { delete st().fd; delete st().ed; R(); };
   window.trDelRes = i => { const o = clone(T()); o.res.splice(i, 1); save(o); };
   window.trDelCal = i => { const o = clone(T()); (o.cal || []).splice(i, 1); save(o); toast('Partita da giocare tolta.', true); };
   window.trForce = g => { const o = clone(T()); o.force = o.force || {}; o.force[g] = !o.force[g]; save(o); };
@@ -1397,9 +1443,10 @@
       gl.map(x => '<optgroup label="' + (multi ? E(gL(o, x)) : 'Squadre') + '">' + o.groups[x].map(n => '<option>' + E(n) + '</option>').join('') + '</optgroup>').join('') + '</select></div>' : '';
     const names = o.groups[g], man0 = o.res || [], inGr = n => names.some(x => norm(x) === norm(n));
     const ed = Number.isInteger(s.ed) && man0[s.ed] && inGr(man0[s.ed].h) && inGr(man0[s.ed].a) ? man0[s.ed] : null;
-    const opts = cur => names.map(n => '<option' + (cur && norm(cur) === norm(n) ? ' selected' : '') + '>' + E(n) + '</option>').join(''), iv = f => ed && ed[f] != null ? ' value="' + E(ed[f]) + '"' : '';
-    const form = mgr ? '<div class="card" id="tr-form"' + (ed ? ' style="outline:2px solid var(--acf)"' : '') + '><h3>' + (ed ? 'Modifica il risultato' : 'Inserisci un risultato') + (multi ? ' · ' + E(gL(o, g)) : '') + '</h3>' + (ed ? '<input type="hidden" id="tr-ed" value="' + s.ed + '">' : '') +
-      '<div class="row"><select id="tr-h"><option value="">Casa</option>' + opts(ed && ed.h) + '</select><select id="tr-a"><option value="">Ospite</option>' + opts(ed && ed.a) + '</select></div>' +
+    const fv = s.fd && s.fd.k === dayKey(o, g) + '|' + (ed ? s.ed : '') ? s.fd.v : ed;   // quello che si sta scrivendo, altrimenti il risultato da modificare
+    const opts = cur => names.map(n => '<option' + (cur && norm(cur) === norm(n) ? ' selected' : '') + '>' + E(n) + '</option>').join(''), iv = f => fv && fv[f] != null && fv[f] !== '' ? ' value="' + E(fv[f]) + '"' : '';
+    const form = mgr ? '<div class="card" id="tr-form" oninput="trFormIn(\'' + g + '\')"' + (ed ? ' style="outline:2px solid var(--acf)"' : '') + '><h3>' + (ed ? 'Modifica il risultato' : 'Inserisci un risultato') + (multi ? ' · ' + E(gL(o, g)) : '') + '</h3>' + (ed ? '<input type="hidden" id="tr-ed" value="' + s.ed + '">' : '') +
+      '<div class="row"><select id="tr-h"><option value="">Casa</option>' + opts(fv && fv.h) + '</select><select id="tr-a"><option value="">Ospite</option>' + opts(fv && fv.a) + '</select></div>' +
       '<div class="row" style="margin-top:8px"><input id="tr-gh" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol casa"' + iv('gh') + '><input id="tr-ga" type="number" min="0" max="99" inputmode="numeric" placeholder="Gol ospite"' + iv('ga') + '></div>' +
       '<div class="row" style="margin-top:8px"><input id="tr-dn" type="number" min="1" max="99" inputmode="numeric" placeholder="Giornata (facoltativa)"' + iv('dn') + '></div>' +
       '<div class="row" style="margin-top:8px"><input id="tr-dt" type="date" aria-label="Giorno (facoltativo)"' + iv('date') + '><input id="tr-tm" type="time" aria-label="Ora (facoltativa)"' + iv('time') + '></div><p style="margin:10px 0 0"><button class="p" onclick="trAddRes()">' + (ed ? 'Salva modifica' : 'Salva risultato') + '</button>' + (ed ? ' <button class="s" onclick="trEdCancel()">Annulla</button>' : '') + '</p>' +
