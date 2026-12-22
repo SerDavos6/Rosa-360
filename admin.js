@@ -1,7 +1,7 @@
 // ===== Pannello amministratore (dic 2026) =====
 // Visibile solo a chi è nella tabella app_admins su Supabase (vedi supabase/pannello-admin.sql, eseguito a mano).
 // Il controllo vero è nel database: admin_overview risponde "Non autorizzato" a chiunque altro.
-// Solo lettura: dal pannello non si modifica né si cancella nulla.
+// Le modifiche (loghi, dati ed eliminazione di una squadra) passano da funzioni admin_* che rifanno lo stesso controllo.
 (function(){const st=document.createElement('style');st.textContent=`
 .adm .pm{max-height:94vh;height:94vh;display:flex;flex-direction:column}
 #admc{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -28,7 +28,7 @@
 #admv{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 12px);z-index:65;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:6px 6px 6px 14px;border-radius:999px;background:#0b0f17;color:#fff;border:1px solid var(--ac);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;font-weight:700}#admv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#admv.ed{border-color:#f59e0b}body:has(#sbar:not([hidden])) #admv,body:has(#sheet) #admv,body:has(.pmw) #admv{display:none}body:has(#admv) .view .pg{padding-bottom:calc(var(--navh,64px) + env(safe-area-inset-bottom,0px) + 84px)}#admv button{min-height:34px;padding:4px 12px;border-radius:999px}
 #admc>.seg button{padding-left:4px;padding-right:4px;font-size:13px;min-width:0}`;document.head.append(st)})();
 
-let ADM={tab:'home',q:'',data:null,err:'',team:null,user:null,oall:false,busy:''};
+let ADM={tab:'home',q:'',data:null,err:'',team:null,user:null,oall:false,busy:'',del:false};
 
 // Chiede una volta al database se l'account è amministratore; il risultato resta in memoria per l'account.
 async function adminCheck(){if(!S.uid||S._admChk===S.uid)return;S._admChk=S.uid;
@@ -58,7 +58,7 @@ async function adminOpen(){const w=sheet('<div id="admc"></div>');w.classList.ad
   try{const r=await sb.rpc('admin_overview');if(r.error)throw r.error;ADM.data=r.data}
   catch(e){ADM.err=/autorizzat/i.test(e.message||'')?'Questo account non è amministratore.':'Non riesco a leggere i dati: '+(e.message||e)}
   adminDraw()}
-function admGo(tab,o={}){ADM.tab=tab;ADM.team=o.team||null;ADM.user=o.user||null;adminDraw();const l=document.getElementById('adml');if(l)l.scrollTop=0}
+function admGo(tab,o={}){ADM.tab=tab;ADM.team=o.team||null;ADM.user=o.user||null;ADM.del=false;adminDraw();const l=document.getElementById('adml');if(l)l.scrollTop=0}
 
 function adminDraw(){const c=document.getElementById('admc');if(!c)return;const D=ADM.data,T=D&&D.totals||{};
   const tl=(n,l,s,on)=>`<div class="tl"${on?` role="button" style="cursor:pointer" onclick="${on}"`:''}><b>${n??'–'}</b>${l}${s?`<small>${s}</small>`:''}</div>`;
@@ -92,7 +92,8 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
       :P.filter(p=>has(p.nick,p.name,p.email)).map(p=>`<div class="adm-r"${p.email?` role="button" onclick="admGo('users',{user:'${esc(p.email)}'})"`:''}>${crest(p.photo,ic('user'),'sm')}<div class="mid"><b>${esc(p.nick||p.name||'—')}${p.num?' <span class="mu">#'+esc(p.num)+'</span>':''}</b>
         <div class="mu">${admRole(p)}</div><div class="mu">${p.email?esc(p.email):'Nessun account collegato'}</div></div>
         <div class="n">${p.email?'iscritto '+admDay(p.created)+'<br>visto '+admDay(p.lastSeen):''}</div></div>`).join('')||'<p class="mu">Nessun profilo.</p>'}
-      ${TM.recent?`<div class="adm-sec">Ultime partite</div>${TM.recent.map(m=>`<div class="adm-r"><div class="mid"><b>${esc(m.inh?'Partitella':m.opp||'')}</b><div class="mu">${admDay(m.date)} · ${m.inh?'Tra di noi':m.tourn?esc(m.tourn):'Amichevole'}</div></div><div class="n">${admScore(m)}</div></div>`).join('')||'<p class="mu">Nessuna partita.</p>'}`:''}`}}
+      ${TM.recent?`<div class="adm-sec">Ultime partite</div>${TM.recent.map(m=>`<div class="adm-r"><div class="mid"><b>${esc(m.inh?'Partitella':m.opp||'')}</b><div class="mu">${admDay(m.date)} · ${m.inh?'Tra di noi':m.tourn?esc(m.tourn):'Amichevole'}</div></div><div class="n">${admScore(m)}</div></div>`).join('')||'<p class="mu">Nessuna partita.</p>'}`:''}
+      ${admDelBox(TM)}`}}
   else if(D&&ADM.tab==='teams'){search=true;const L=TS.filter(t=>has(t.name,t.owner,t.ownerEmail));
     list=L.map(t=>`<div class="adm-r" role="button" onclick="admGo('teams',{team:'${esc(t.id)}'})">${admCrest(t.logo,t.name)}<div class="mid"><b>${esc(t.name||'Senza nome')}${admNew(t.created)}</b>
       <div class="mu">${esc(t.owner||'')}${t.ownerEmail?' · '+esc(t.ownerEmail):''}</div>
@@ -129,6 +130,26 @@ function adminDraw(){const c=document.getElementById('admc');if(!c)return;const 
     <div class="adm-l" id="adml">${list}</div>`:''}`}
 // La ricerca ridisegna solo la lista, così la tastiera non si chiude
 function adminList(){const s=document.getElementById('admq'),pos=s&&s.selectionStart;adminDraw();const n=document.getElementById('admq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}
+
+// Elimina squadra: la conferma si apre in fondo alla scheda e chiede di riscrivere il nome (o il codice, se la squadra non ha nome).
+const admDelKey=t=>String(t.name||'').trim()||String(t.code||'').trim();
+function admDelBox(t){
+  if(!ADM.del)return`<button class="d" style="width:100%;margin-top:20px" onclick="ADM.del=true;adminDraw();document.getElementById('admdel').scrollIntoView({block:'end'})">Elimina squadra</button>`;
+  const n=(t.people||[]).filter(p=>p.email).length,m=t.matches||0;
+  return`<div class="card" id="admdel" style="margin-top:20px"><b>Eliminare «${esc(admDelKey(t))}»${t.code?' (codice '+esc(t.code)+')':''}?</b>
+    <p class="mu" style="white-space:normal">Spariscono per sempre ${t.members??0} profili in rosa${n?` (${n} con account)`:''}, ${m} partit${m===1?'a':'e'}, statistiche, richieste e messaggi con te. La squadra esce anche dai tornei condivisi. Gli account delle persone restano. Non si può annullare.</p>
+    <label for="admdn">Per confermare scrivi: ${esc(admDelKey(t))}</label><input id="admdn" autocomplete="off" oninput="admDelType()">
+    <div class="err" id="admde"></div><div class="row" style="margin-top:12px"><button class="d" id="admdb" disabled onclick="admDelete()">Elimina per sempre</button><button onclick="ADM.del=false;adminDraw()">Annulla</button></div></div>`}
+function admDelType(){const t=(ADM.data.teams||[]).find(x=>x.id===ADM.team),v=document.getElementById('admdn').value.trim().toLowerCase();
+  document.getElementById('admdb').disabled=!t||!v||v!==admDelKey(t).toLowerCase()}
+async function admDelete(){const t=(ADM.data.teams||[]).find(x=>x.id===ADM.team),b=document.getElementById('admdb'),i=document.getElementById('admdn');
+  if(!t||!b||b.disabled)return;b.disabled=true;b.textContent='Elimino…';
+  let err=null;try{const r=await sb.rpc('admin_delete_team',{p_tid:t.id,p_name:i.value});err=r.error}catch(e){err=e}
+  if(err){const m=err.code==='PGRST202'?'Riesegui su Supabase il file pannello-admin.sql aggiornato.':'Squadra non eliminata: '+(err.message||'errore'),e=document.getElementById('admde');
+    if(e){e.textContent=m;b.textContent='Elimina per sempre';b.disabled=false}else toast(m);return}
+  toast('Squadra eliminata',true);
+  if(ADM.team===t.id)admGo('teams');
+  if(document.getElementById('admc'))adminOpen()}
 
 // Logo avversario: si sceglie l'immagine, si carica nello spazio file e il database la mette nelle partite di quella squadra
 let admOppK=-1;
