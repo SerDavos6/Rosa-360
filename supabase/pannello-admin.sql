@@ -1,4 +1,4 @@
--- Rosa 360 · Pannello amministratore (solo per te) · v6: profili, andamento, attività, loghi avversari, vedi e modifica come la squadra, tornei condivisi
+-- Rosa 360 · Pannello amministratore (solo per te) · v7: elimina squadra, profili, andamento, attività, loghi avversari, vedi e modifica come la squadra, tornei condivisi
 -- 1) Sostituisci LA-TUA-EMAIL qui sotto con l'email con cui entri in Rosa 360.
 -- 2) Esegui tutto nel SQL Editor di Supabase. Si può rieseguire senza problemi.
 -- Chi non è nella tabella app_admins riceve solo un errore: non vede nulla.
@@ -247,6 +247,48 @@ end $$;
 
 revoke all on function public.admin_doc_write(text,text,text,text,jsonb) from public, anon;
 grant execute on function public.admin_doc_write(text,text,text,text,jsonb) to authenticated;
+
+-- Elimina una squadra di chiunque dal pannello: rosa, partite, richieste, messaggi e tornei condivisi.
+-- Va riscritto il nome (o il codice, se la squadra non ha nome). Non si può annullare.
+create or replace function public.admin_delete_team(p_tid text, p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare t jsonb; s record;
+begin
+  if not exists (select 1 from public.app_admins where uid = auth.uid()) then
+    raise exception 'Non autorizzato';
+  end if;
+  select data into t from docs where collection = 'teams' and id = p_tid for update;
+  if t is null then raise exception 'Squadra non trovata.'; end if;
+  if btrim(coalesce(p_name, '')) = '' or lower(btrim(p_name)) <> lower(coalesce(nullif(btrim(t->>'name'), ''), btrim(t->>'code'), '')) then
+    raise exception 'Il nome scritto non coincide con quello della squadra.';
+  end if;
+  perform set_config('rosa.silent', 'on', true);
+  perform set_config('rosa.admin', 'on', true);
+
+  delete from docs where collection in ('matches','members','requests') and data->>'tid' = p_tid;
+  -- le partite delle altre squadre contro questa restano, senza il collegamento
+  update docs set data = data - 'oppTid' where collection = 'matches' and data->>'oppTid' = p_tid;
+  -- preferiti dei tifosi
+  update docs set data = jsonb_set(data, '{favs}',
+           coalesce((select jsonb_agg(f) from jsonb_array_elements(data->'favs') f where f->>'id' is distinct from p_tid), '[]'::jsonb))
+   where collection = 'profiles' and jsonb_typeof(data->'favs') = 'array'
+     and data->'favs' @> jsonb_build_array(jsonb_build_object('id', p_tid));
+  delete from docs where collection = 'teams' and id = p_tid;
+
+  -- dopo la squadra, così i tornei condivisi non la ricollegano per nome
+  if to_regclass('public.shared_tours') is not null then
+    for s in select id from shared_tours where p_tid = any(teams) or owner_tid = p_tid loop
+      perform public.stour_leave(s.id, p_tid);
+    end loop;
+  end if;
+  if to_regclass('public.app_chat') is not null then
+    delete from app_chat where tid = p_tid;
+    delete from app_chat_read where tid = p_tid;
+  end if;
+end $$;
+
+revoke all on function public.admin_delete_team(text,text) from public, anon;
+grant execute on function public.admin_delete_team(text,text) to authenticated;
 
 -- Tornei condivisi tra squadre: l'amministratore conta come dirigente di ogni squadra (per correggere i tornei degli altri).
 do $$
