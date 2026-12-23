@@ -139,6 +139,12 @@
       R();
     }, () => { delete SHP[code]; });
   }
+  // rilegge il torneo condiviso prima di una modifica automatica, dopo i salvataggi in corso
+  async function shFresh(code) {
+    const w = shW(code); await w.q; const n0 = w.n, r = await rpc('stour_get', { p_id: code });
+    if (r.error || !r.data) throw new Error(r.error ? rpcErr(r.error) : 'torneo non trovato');
+    if (w.n === n0) SH[code] = { data: r.data.data || {}, teams: r.data.teams || [], matches: r.data.matches || [], owner: r.data.owner, at: Date.now() };
+  }
   // squadre registrate collegate a un nome del torneo: { nome: { id, name, logo } }
   function shLinked(o) {
     const c = o && o.sh && SH[o.sh], out = {}; if (!c || !c.data) return out;
@@ -232,6 +238,13 @@
   // ---------- calcoli ----------
   const dmy = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] : ''; };
   const pairKey = (o, r) => legsOf(o) === 2 ? norm(r.h) + '>' + norm(r.a) : [norm(r.h), norm(r.a)].sort().join('|');
+  const samePair = (x, y) => (nn(x.h) === nn(y.h) && nn(x.a) === nn(y.a)) || (nn(x.h) === nn(y.a) && nn(x.a) === nn(y.h));
+  const sameScore = (x, y) => nn(x.h) === nn(y.h) ? +x.gh === +y.gh && +x.ga === +y.ga : +x.gh === +y.ga && +x.ga === +y.gh;
+  // Stessa partita scritta in due posti (a mano, dal sito, nell'app). Con andata e ritorno la coppia non basta, e nelle partite dell'app
+  // la propria squadra è sempre la prima: contano la giornata, altrimenti il giorno (entro 3), altrimenti il punteggio.
+  const sameGame = (o, x, y) => samePair(x, y) && (legsOf(o) === 1 || (x.dn && y.dn ? +x.dn === +y.dn : x.date && y.date ? Math.abs(new Date(x.date) - new Date(y.date)) <= 3 * 864e5 : sameScore(x, y)));
+  // partita creata dal database a partire da un risultato del torneo condiviso (stour_sync): il risultato è già nel torneo
+  const isFT = m => !!m.fromTour || /^st[0-9a-f]{20}$/.test(m.id || '');
   // Partite registrate nell'app che riguardano due squadre dello stesso girone (con lo stesso nome di torneo).
   // Dal dirigente/giocatori: quelle della propria squadra; dai tifosi (ricerca per torneo): quelle di tutte le squadre iscritte.
   // da dove arrivano le partite registrate nell'app: la propria squadra; i tifosi tutte le squadre iscritte;
@@ -292,7 +305,7 @@
     src.list.forEach(q => {
       if (!src.all && q.tid !== S.tid) return;
       if (!src.x && norm(q.tourn) !== norm(o.name)) return;
-      if (!grpM(q)) return;
+      if (!grpM(q) || (o.sh && isFT(q))) return;
       const p = P[cands[0]](q); if (!p || pk(p) !== key0) return;
       const k = (q.date || '') + '|' + (q.time || ''); if (seen.has(k)) return; seen.add(k);
       same.push(q);
@@ -322,6 +335,7 @@
     src.list.forEach(m => {
       if (!src.all && m.tid !== S.tid) return;
       if (!x && norm(m.tourn) !== norm(o.name)) return;
+      if (o.sh && isFT(m)) return;
       if (!grpM(m)) return;   // ottavi, quarti, finali…: non contano nella classifica del girone
       const p = pair(m); if (!p) return;
       if (o.__n > 1) { const f = tphOf(m); if ((f != null ? f : autoPhase(o, src, m)) !== o.__ph) return; }   // fase scelta nella scheda, altrimenti automatica
@@ -358,14 +372,16 @@
     const man = (o.res || []).filter(r => inG(r.h) && inG(r.a)), cnt = {}, lim = legsOf(o);
     man.forEach(r => { cnt[key(r)] = (cnt[key(r)] || 0) + 1; });
     const extra = [];
-    autoRes(o).forEach(r => { if (!inG(r.h) || !inG(r.a)) return; const k = key(r); if ((cnt[k] || 0) < lim) { cnt[k] = (cnt[k] || 0) + 1; extra.push(r); } });
+    autoRes(o).forEach(r => { if (!inG(r.h) || !inG(r.a) || (lim === 2 && man.some(x => sameGame(o, x, r)))) return; const k = key(r); if ((cnt[k] || 0) < lim) { cnt[k] = (cnt[k] || 0) + 1; extra.push(r); } });
     return man.concat(extra);
   }
   // partite ancora da giocare scritte a mano (o.cal: {h,a,dn,date,time}); spariscono da sole quando c'è il risultato
   function calOf(o, g) {
     const names = o.groups[g] || [], inG = n => names.some(x => norm(x) === norm(n));
-    const done = new Set(gres(o, g).map(r => pairKey(o, r)));
-    return (o.cal || []).map((r, i) => Object.assign({}, r, { i, g })).filter(r => inG(r.h) && inG(r.a) && !done.has(pairKey(o, r)));
+    const list = gres(o, g), two = legsOf(o) === 2;
+    // i risultati presi dalle partite dell'app non dicono chi giocava in casa: con andata e ritorno si guarda giornata o giorno
+    const done = r => list.some(x => two && x.auto && (x.dn || x.date) && (r.dn || r.date) ? sameGame(o, x, r) : pairKey(o, x) === pairKey(o, r));
+    return (o.cal || []).map((r, i) => Object.assign({}, r, { i, g })).filter(r => inG(r.h) && inG(r.a) && !done(r));
   }
   const upKey = r => (r.date || '9999') + (r.time || '99:99') + String(r.dn || 99).padStart(2, '0');
   const whenOf = r => [r.dn ? 'G' + r.dn : '', dmy(r.date), r.time].filter(Boolean).join(' · ');
@@ -957,6 +973,220 @@
     s.txt = '';
     save(o);
   };
+  // ---------- risultati automatici da Certame (certame.flutterflow.app) ----------
+  // Certame pubblica fasi, gironi, calendario e risultati in archivi leggibili da tutti: l'app legge gli stessi dati che mostra il sito.
+  // o.auto = { src: 'certame', cid: codice del campionato, url, fi: [fase del sito per ogni fase dell'app], nm: { squadra del sito: nome nel torneo } }.
+  // I risultati e le partite da giocare presi dal sito hanno site: 1; quelli scritti a mano per altre partite restano.
+  const CDB = 'projects/mspprato-a804d/databases/(default)/documents', CURL = 'https://firestore.googleapis.com/v1/' + CDB;
+  const SITE_MIN = 10;   // minuti tra una lettura automatica e l'altra
+  const certId = link => {
+    const t = String(link || '').trim(), m = /[?&](?:campionato|dettagliocompetizione)=([A-Za-z0-9]{20})(?![A-Za-z0-9])/i.exec(t);
+    return m && /certame/i.test(t) ? m[1] : null;
+  };
+  const cv = f => !f ? null : 'integerValue' in f ? +f.integerValue : 'doubleValue' in f ? +f.doubleValue : 'booleanValue' in f ? f.booleanValue : 'stringValue' in f ? f.stringValue
+    : 'timestampValue' in f ? f.timestampValue : 'referenceValue' in f ? f.referenceValue.split('/').pop() : 'arrayValue' in f ? (f.arrayValue.values || []).map(cv) : null;
+  const cdoc = d => { const o = { id: d.name.split('/').pop(), made: d.createTime || '' }; Object.keys(d.fields || {}).forEach(k => { o[k] = cv(d.fields[k]); }); return o; };
+  async function cget(path, body) {
+    const r = await fetch(CURL + path, Object.assign({ credentials: 'omit', cache: 'no-store' }, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}));
+    if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? 'il sito non permette più la lettura' : r.status === 404 ? 'campionato non trovato' : 'errore ' + r.status);
+    return r.json();
+  }
+  const cquery = (coll, field, cid, sel) => cget(':runQuery', { structuredQuery: { from: [{ collectionId: coll }], select: { fields: sel.map(f => ({ fieldPath: f })) },
+    where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { referenceValue: CDB + '/Competizioni_Registrate/' + cid } } } } }).then(l => l.filter(x => x.document).map(x => cdoc(x.document)));
+  const sName = t => String(t || '').replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const romeOf = ts => {                             // «2026-12-23T20:30:00Z» → { date: '2026-12-23', time: '21:30' } in ora italiana
+    const d = ts ? new Date(ts) : null; if (!d || isNaN(d)) return {};
+    const [date, time] = d.toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }).split(' '); return { date, time: time.slice(0, 5) };
+  };
+  async function siteData(cid) {
+    const [c, fs, gs, ms] = await Promise.all([
+      cget('/Competizioni_Registrate/' + cid + '?mask.fieldPaths=nome').then(cdoc),
+      cquery('Fasi', 'competizione_ref', cid, ['nome', 'formula_incontri']),
+      cquery('Gironi', 'competizione_ref', cid, ['nome', 'ordine', 'fase_ref', 'squadre_refs']),
+      cquery('Documenti_Calendari', 'CompetizioniID', cid, ['SquadraCasa', 'SquadraOspite', 'golCasa', 'golOspite', 'stato', 'giornata', 'fase_ref', 'TimeDataPartita', 'is_bye'])
+    ]);
+    const ids = [...new Set(gs.flatMap(g => g.squadre_refs || []))], names = {};
+    if (ids.length) (await cget(':batchGet', { documents: ids.map(i => CDB + '/Squadre_Registrate/' + i), mask: { fieldPaths: ['nome'] } })).forEach(x => { if (x.found) { const d = cdoc(x.found); names[d.id] = sName(d.nome); } });
+    const isN = n => Number.isInteger(n) && n >= 0 && n <= 99;
+    const phases = fs.map(f => {
+      const matches = ms.filter(m => m.fase_ref === f.id && !m.is_bye && m.SquadraCasa && m.SquadraOspite).map(m => Object.assign({ id: m.id, h: m.SquadraCasa, a: m.SquadraOspite, dn: +m.giornata || 0,
+        gh: m.golCasa, ga: m.golOspite, ok: m.stato === true && isN(m.golCasa) && isN(m.golOspite) }, romeOf(m.TimeDataPartita))).sort((p, q) => p.dn - q.dn || (p.id < q.id ? -1 : 1));
+      const from = matches.map(m => m.date).filter(Boolean).sort()[0] || '';
+      const groups = gs.filter(g => g.fase_ref === f.id).sort((p, q) => (+p.ordine || 0) - (+q.ordine || 0)).slice(0, LET.length)
+        .map(g => ({ name: sName(g.nome), teams: (g.squadre_refs || []).filter(i => names[i]) })).filter(g => g.teams.length > 1);
+      return { id: f.id, name: sName(f.nome), legs: /ritorno/i.test(f.formula_incontri || '') ? 2 : 1, groups, matches, from, ord: from || String(f.made).slice(0, 10) };
+    }).filter(p => p.groups.length).sort((p, q) => (p.ord < q.ord ? -1 : p.ord > q.ord ? 1 : 0));
+    return { name: sName(c.nome), names, phases };
+  }
+  // Nomi del sito → nomi scritti nel torneo: scelta del dirigente, uguale, contenuto («Andrade» = «Andrade F.C.»), quasi uguale
+  // («Shark» = «Sharks»), e infine l'unica rimasta da entrambe le parti. Un abbinamento vale solo se è l'unico possibile.
+  const NUMW = { uno: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10 };
+  const skey = n => nn(String(n || '').toLowerCase().replace(/[a-z]+/g, w => NUMW[w] || w));
+  function lev(a, b) {
+    let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+    return p[b.length];
+  }
+  function siteNames(ids, names, pool, nm) {
+    const out = {}; let left = ids.slice(), free = pool.slice();
+    const take = (i, n) => { out[i] = n; left = left.filter(x => x !== i); free = free.filter(x => x !== n); };
+    const step = same => {
+      const f = left.map(i => [i, free.filter(n => same(i, n))]);
+      f.forEach(([i, l]) => { if (l.length === 1 && f.filter(x => x[1].includes(l[0])).length === 1) take(i, l[0]); });
+    };
+    step((i, n) => !!nm[i] && nn(nm[i]) === nn(n));
+    step((i, n) => skey(names[i]) === skey(n));
+    step((i, n) => { const a = skey(names[i]), b = skey(n); return a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a)); });
+    step((i, n) => { const a = skey(names[i]), b = skey(n); return Math.min(a.length, b.length) >= 6 && lev(a, b) <= 2; });
+    if (left.length === 1 && free.length === 1 && ids.length > 2) take(left[0], free[0]);
+    return { map: out, left, free };
+  }
+  // Mette nel torneo intero (non in una vista) i dati letti dal sito; restituisce cosa è cambiato e cosa non si è potuto abbinare.
+  function siteApply(o, data) {
+    const a = o.auto; a.fi = a.fi || []; a.nm = a.nm || {}; o.fasi = o.fasi || [];
+    const links = (o.sh && SH[o.sh] && SH[o.sh].data && SH[o.sh].data.links) || {}, isL = n => Object.keys(links).some(k => nn(k) === nn(n));
+    const rep = { nuove: 0, agg: 0, unk: [], free: [], wait: [], tot: 0, hit: 0, fasi: 0 };
+    data.phases.forEach(p => { if (!a.fi.includes(p.id)) a.fi.push(p.id); });
+    a.fi.forEach((fid, i) => {
+      const p = data.phases.find(x => x.id === fid); if (!p) return;   // fase tolta dal sito: qui resta com'è
+      const isNew = i > o.fasi.length || (i === 0 && !GLn(o).length);
+      if (isNew) {
+        const groups = {}, gn = {};
+        p.groups.forEach((g, k) => {
+          groups[LET[k]] = g.teams.map(t => a.nm[t] || (a.nm[t] = data.names[t]));
+          const m = new RegExp('([^/()]+)\\(\\s*' + g.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\)', 'i').exec(p.name), n = m ? m[1].trim() : /^girone\s*[a-z0-9]$/i.test(g.name) ? '' : g.name;
+          if (n && p.groups.length > 1) gn[LET[k]] = fnClean(n).slice(0, 30);
+        });
+        const f = { groups, res: [], force: {}, legs: p.legs, q: 0, gn, cal: [] };
+        if (i === 0) Object.assign(o, f); else o.fasi.push(Object.assign(f, { from: p.from }));
+        if (!Object.keys(gn).length && p.name && !/^\s*(\d\s*[°ªa]?\s*fase|fase\s*\d)\s*$/i.test(p.name)) { o.fnames = o.fnames || []; while (o.fnames.length <= i) o.fnames.push(''); o.fnames[i] = fnClean(p.name); }
+        rep.fasi++;
+      }
+      const v = i ? o.fasi[i - 1] : o;                                 // qui dentro ci sono i campi della fase
+      const wasLegs = legsOf(v); v.legs = p.legs;
+      if (i && p.from && (!v.from || p.from < v.from)) v.from = p.from;
+      const ids = [...new Set(p.groups.flatMap(g => g.teams))], N = siteNames(ids, data.names, GL(v).flatMap(g => v.groups[g]), a.nm);
+      rep.tot += ids.length; rep.hit += Object.keys(N.map).length;
+      N.left.forEach(id => { if (!rep.unk.some(u => u.id === id)) rep.unk.push({ id, n: data.names[id] }); });
+      N.free.forEach(n => { if (!rep.free.includes(n)) rep.free.push(n); });
+      // Partite registrate nell'app dalle squadre collegate: se la squadra non l'ha ancora chiusa, o ha un punteggio diverso, il risultato
+      // del sito aspetta. Altrimenti il database gliene creerebbe una seconda uguale nella Home (stour_sync).
+      const vw = phView(o, i), src = o.sh ? srcOf(o) : null, pair = src && pairer(vw, src), mine = [];
+      if (src) src.list.forEach(m => {
+        if (norm(m.tourn) !== norm(o.name) || !grpM(m) || isFT(m)) return;
+        const t = tphOf(m); if (t != null && t !== i) return;
+        const x = pair(m); if (x) mine.push({ h: x.h, a: x.a, gh: +m.gf || 0, ga: +m.ga || 0, played: !!m.played, date: m.date || '', dn: m.ph === 'G' ? +m.dn || 0 : 0 });
+      });
+      const res = (v.res || []).slice(), seen = new Set(), cal = [], keys = new Set();
+      p.matches.forEach(m => {
+        const h = N.map[m.h], w = N.map[m.a]; if (!h || !w || !GL(v).some(g => v.groups[g].includes(h) && v.groups[g].includes(w))) return;
+        const add = (r, x) => { if (x.dn) r.dn = x.dn; if (m.date) r.date = m.date; if (m.time) r.time = m.time; r.site = 1; return r; };
+        keys.add(pairKey(v, { h, a: w }));
+        if (!m.ok) { cal.push(add({ h, a: w }, m)); return; }
+        let it = add({ h, a: w, gh: m.gh, ga: m.ga }, m);
+        const app = mine.find(x => sameGame(v, x, it));
+        if (app && !(app.played && sameScore(app, it))) { rep.wait.push({ h, a: w, gh: m.gh, ga: m.ga, played: app.played }); if (!app.played) return; }
+        if (app && app.played && !sameScore(app, it)) return;
+        let k = res.findIndex(x => pairKey(v, x) === pairKey(v, it));
+        if (k < 0 && p.legs === 2 && wasLegs === 1) k = res.findIndex(x => !x.site && nn(x.h) === nn(w) && nn(x.a) === nn(h) && (x.dn ? x.dn === m.dn : sameScore(x, it)));
+        if (k < 0) { res.push(it); seen.add(it); rep.nuove++; return; }
+        const q = res[k];
+        // la partita creata nella Home di una squadra collegata è legata a casa, ospite e giornata: lì restano quelli già scritti
+        if (isL(h) || isL(w)) { if (p.legs === 1 && nn(q.h) !== nn(h)) it = add({ h: w, a: h, gh: m.ga, ga: m.gh }, m); if (q.dn) it.dn = q.dn; else delete it.dn; }
+        if (!sameScore(q, it)) rep.agg++;
+        res[k] = it; seen.add(it);
+      });
+      v.res = res.filter(r => !r.site || seen.has(r));                 // risultato tolto dal sito
+      v.cal = (v.cal || []).filter(r => !r.site && !keys.has(pairKey(v, r))).concat(cal);
+    });
+    if (1 + o.fasi.length > 1) o.nf = Math.max(+o.nf || 1, 1 + o.fasi.length); else delete o.fasi;
+    if (!o.mine && !o.sh && team()) { const me = allTeams(phView(o, 0)).find(n => nn(n) === nn(team().name)); if (me) o.mine = me; }
+    return rep;
+  }
+  // confronto che non dipende dall'ordine dei campi (il database li riordina)
+  const canon = x => Array.isArray(x) ? '[' + x.map(canon).join() + ']' : x && typeof x === 'object' ? '{' + Object.keys(x).filter(k => x[k] !== undefined).sort().map(k => k + ':' + canon(x[k])).join() + '}' : JSON.stringify(x);
+  const SITE = {};   // stato della lettura per torneo, solo in memoria: { busy, at, msg, err, rep }
+  const siteOf = id => (SITE[id] = SITE[id] || {});
+  const siteKey = o => 'trsite:' + S.tid + ':' + (o.sh || o.id);
+  const siteLast = o => { try { return +localStorage.getItem(siteKey(o)) || 0; } catch (e) { return 0; } };
+  const siteTouch = o => { try { localStorage.setItem(siteKey(o), String(Date.now())); } catch (e) {} };
+  const hm = () => new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const canMg = () => !X() && !S.fan && (!S.adm || S.adm.edit) && typeof canManage === 'function' && canManage();
+  // si sta scrivendo qualcosa: un salvataggio adesso cancellerebbe la bozza
+  const drafting = () => { const s = st(); return !!(s.fd || s.dd || s.pv || s.nx || s.txt || Number.isInteger(s.ed) || (S.tab === 'trn' && (s.v === 'x' || s.v === 'new'))); };
+  const siteMsg = r => 'Aggiornato alle ' + hm() + (r.nuove || r.agg ? ': ' + [r.nuove ? r.nuove + (r.nuove === 1 ? ' risultato nuovo' : ' risultati nuovi') : '', r.agg ? r.agg + (r.agg === 1 ? ' corretto' : ' corretti') : ''].filter(Boolean).join(', ') + '.' : ', nessuna novità.');
+  // legge il sito e salva solo se è cambiato qualcosa. chg(o) = modifica da fare insieme (collegamento, nome di una squadra)
+  async function siteSync(id, manual, chg) {
+    const s = siteOf(id), tid = S.tid; if (s.busy) return;
+    const get = () => tourList().find(q => q.id === id), o0 = get(); if (!o0) return;
+    const c0 = clone(o0); if (chg) chg(c0); if (!c0.auto || !c0.auto.cid) return;
+    s.busy = true; siteTouch(o0); if (manual) R();
+    try {
+      const data = await siteData(c0.auto.cid);
+      if (o0.sh) await shFresh(o0.sh);
+      const now = get(); if (S.tid !== tid || !now || now.loading || now.gone || (now.err && !hasGroups(now))) return;
+      if (!manual && drafting()) { try { localStorage.removeItem(siteKey(o0)); } catch (e) {} return; }
+      const o = clone(now); if (chg) chg(o); if (!o.auto) return;
+      if (!data.phases.length) throw new Error('sul sito non ci sono ancora gironi');
+      const rep = siteApply(o, data);
+      if (rep.hit * 2 < rep.tot) throw new Error('le squadre del sito non sono quelle di questo torneo');
+      if (canon(o) !== canon(now) && !(await save(o))) throw new Error('salvataggio non riuscito');
+      Object.assign(s, { err: false, rep, msg: siteMsg(rep) });
+      if (manual) toast(s.msg, true);
+    } catch (e) {
+      Object.assign(s, { err: true, msg: 'Lettura da Certame non riuscita: ' + ((e && e.message) || 'errore') + '.' });
+      if (manual) toast(s.msg);
+    } finally { s.busy = false; R(); }
+  }
+  // lettura automatica quando un dirigente apre la Home o la scheda Torneo
+  function siteAuto(list) {
+    if (!canMg() || drafting()) return;
+    list.forEach(o => {
+      if (!o.auto || !o.auto.cid || o.loading || siteOf(o.id).busy || Date.now() - siteLast(o) < SITE_MIN * 60000) return;
+      siteTouch(o); setTimeout(() => siteSync(o.id), 0);
+    });
+  }
+  window.trSiteSync = () => { const o = Tr(); if (o) siteSync(o.id, true); };
+  window.trSiteIn = v => { st().sl = v; };
+  window.trSiteLink = () => {
+    const o = Tr(), url = String(st().sl || '').trim(), cid = certId(url); if (!o) return;
+    if (!cid) return toast('Non riconosco questo link: apri il campionato su Certame e copia l’indirizzo della pagina.');
+    siteSync(o.id, true, c => { c.auto = { src: 'certame', cid }; }).then(() => { const n = tourList().find(q => q.id === o.id); if (n && n.auto) { delete st().sl; R(); } });
+  };
+  window.trSiteOff = () => { const o = clone(Tr()); delete o.auto; delete SITE[o.id]; save(o); toast('Collegamento tolto: i risultati restano.', true); };
+  window.trSiteNm = (id, sel) => { const o = Tr(), n = sel.value; if (o && n) siteSync(o.id, true, c => { c.auto.nm = Object.assign({}, c.auto.nm, { [id]: n }); }); };
+  window.trSiteNew = async () => {
+    const s = st(), w = sw(), cid = certId(s.sl); if (s.sb) return;
+    if (!cid) return toast('Non riconosco questo link: apri il campionato su Certame e copia l’indirizzo della pagina.');
+    if (tourList().some(q => q.auto && q.auto.cid === cid)) return toast('Questo campionato è già tra i tuoi tornei.');
+    s.sb = true; R(); const tid = S.tid;
+    try {
+      const data = await siteData(cid); if (S.tid !== tid) return;
+      if (!data.phases.length) throw new Error('sul sito non ci sono ancora gironi');
+      const o = { id: newId(), v: 2, fmt: 'groups', name: (w.name || '').trim() || data.name || 'Campionato', mine: '', legs: 1, q: 0, groups: {}, res: [], ko: {}, force: {}, ov: {}, size: sizeOk(w.size) || teamSize(team()), auto: { src: 'certame', cid } };
+      { const h = num(w.half); if (h) o.half = Math.min(h, 60); }
+      const rep = siteApply(o, data), z = siteOf(o.id); Object.assign(z, { rep, msg: siteMsg(rep) }); siteTouch(o);
+      Object.assign(s, { id: o.id, v: 'g', g: null, ph: null, sw: null }); delete s.sl; s.sb = false;
+      if (await save(o)) toast('Torneo creato: ' + rep.nuove + ' risultati da Certame', true);
+    } catch (e) { toast('Lettura da Certame non riuscita: ' + ((e && e.message) || 'errore') + '.'); }
+    finally { s.sb = false; R(); }
+  };
+  const siteInput = lab => '<label for="tr-sl">' + lab + '</label><input id="tr-sl" type="url" inputmode="url" autocomplete="off" placeholder="https://certame.flutterflow.app/dettaglioCompetizione?…" value="' + E(st().sl || '') + '" oninput="trSiteIn(this.value)">';
+  const siteNewCard = () => '<div class="card"><h3>Crea da Certame</h3><p class="mu" style="white-space:normal">Se il campionato è su Certame, incolla il link: squadre, gironi, calendario e risultati arrivano da soli.</p>' + siteInput('Link del campionato') +
+    '<p style="margin:10px 0 0"><button class="p" onclick="trSiteNew()"' + (st().sb ? ' disabled' : '') + '>' + (st().sb ? 'Leggo il sito…' : 'Crea dal link') + '</button></p></div>';
+  // full = scheda completa nelle Impostazioni; altrimenti la riga breve in cima alle Partite
+  function siteCard(o, full) {
+    if (X() || o.id === 'legacy' || fmtOf(o) !== 'groups') return '';
+    const a = o.auto, s = siteOf(o.id), r = s.rep || {}, dis = s.busy ? ' disabled' : '';
+    if (!a || !a.cid) return !full ? '' : '<div class="card"><b>Risultati automatici da Certame</b><p class="mu" style="white-space:normal">Incolla il link del campionato su Certame: calendario e risultati di tutte le squadre entrano da soli. Per le stesse partite, i risultati del sito sostituiscono quelli scritti a mano.</p>' +
+      siteInput('Link del campionato') + '<p style="margin:10px 0 0"><button class="p" onclick="trSiteLink()"' + dis + '>' + (s.busy ? 'Leggo il sito…' : 'Collega') + '</button></p>' + (s.err ? '<p style="color:var(--dg);white-space:normal">' + E(s.msg) + '</p>' : '') + '</div>';
+    const unk = (r.unk || []).map((u, i) => '<label for="tr-su' + i + '">«' + E(u.n) + '» su Certame è…</label><select id="tr-su' + i + '" onchange="trSiteNm(\'' + E(u.id) + '\',this)"><option value="">Scegli la squadra</option>' + (r.free || []).map(n => '<option>' + E(n) + '</option>').join('') + '</select>').join('');
+    const wait = (r.wait || []).map(m => '<div style="margin-top:6px"><b>' + E(m.h) + ' ' + m.gh + '–' + m.ga + ' ' + E(m.a) + '</b><div class="mu" style="white-space:normal">' + (m.played ? 'Nell’app il punteggio è diverso: tengo quello dell’app.' : 'Nell’app la partita è ancora da chiudere: il risultato entra quando la chiudi.') + '</div></div>').join('');
+    return '<div class="card"><div style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><b>Risultati da Certame</b><span class="mu" style="display:block;white-space:normal' + (s.err ? ';color:var(--dg)' : '') + '">' + E(s.busy ? 'Leggo il sito…' : s.msg || 'Si aggiornano da soli quando apri l’app.') + '</span></span><button class="s" onclick="trSiteSync()"' + dis + '>Aggiorna</button></div>' +
+      (unk ? '<p style="white-space:normal;margin:10px 0 0">Non riconosco queste squadre: finché non le scegli, le loro partite non entrano.</p>' + unk : '') + wait +
+      (full ? '<p class="mu" style="white-space:normal">Per le stesse partite, i risultati del sito sostituiscono quelli scritti a mano. L’eliminazione diretta resta da inserire a mano.</p><p style="margin:0"><button class="s" onclick="trSiteOff()">Scollega</button></p>' : '') + '</div>';
+  }
+
   window.trSaveSettings = () => {
     const cur = T(); if (!cur) return;
     const o = clone(cur), name = val('tr-sn');
@@ -982,6 +1212,7 @@
     o.res = (o.res || []).map(r => ({ ...r, h: fix(r.h), a: fix(r.a) })).filter(r => has(r.h) && has(r.a));
     lost = before - o.res.length;
     if (!o.__nx) Object.keys(o.ov || {}).forEach(k => { o.ov[k] = fix(o.ov[k]); if (!has(o.ov[k])) delete o.ov[k]; });
+    if (o.auto && o.auto.nm) Object.keys(o.auto.nm).forEach(k => { o.auto.nm[k] = fix(o.auto.nm[k]); });
     if (o.mine) o.mine = !o.__ph ? (has(fix(o.mine)) ? fix(o.mine) : '') : fix(o.mine);   // nelle fasi successive la mia squadra può essere già uscita
     st().imp = ''; save(o);
     toast('Torneo aggiornato' + (lost ? ' (' + lost + ' risultati di squadre tolte eliminati)' : ''), true);
@@ -1250,6 +1481,7 @@
   window.torneoHome = function () {
     if (X()) return '';
     let items = [];
+    try { siteAuto(tourList()); } catch (e) { console.error(e); }
     try { items = tourList().map(o => { try { return homeItem(o); } catch (e) { console.error(e); return null; } }).filter(Boolean); } catch (e) { return ''; }
     return items.map(it => { try { return homeCard(it); } catch (e) { console.error(e); return ''; } }).join('');
   };
@@ -1337,7 +1569,7 @@
       }
       for (let i = 0; i < ng; i++) body += ta(LET[i], ng === 1 ? 'Squadre (una per riga)' : 'Girone ' + LET[i] + ' (una squadra per riga)');
     }
-    return joinCard() + '<div class="card"><h3>Nuovo torneo</h3><div class="csl">' + chip('league', 'Campionato') + chip('groups', 'Più gironi') + chip('ko', 'Eliminazione diretta') + chip('memorial', 'Memorial') + '</div>' +
+    return joinCard() + siteNewCard() + '<div class="card"><h3>Nuovo torneo</h3><div class="csl">' + chip('league', 'Campionato') + chip('groups', 'Più gironi') + chip('ko', 'Eliminazione diretta') + chip('memorial', 'Memorial') + '</div>' +
       '<p class="mu" style="white-space:normal">' + desc + '</p>' +
       '<label for="tr-name">Nome del torneo</label><input id="tr-name" maxlength="80" placeholder="es. Campionato CSI 2026/27" value="' + E(w.name || '') + '" oninput="trSw(\'name\',this.value)">' +
       sizeFields(sizeOk(w.size) || teamSize(team()), w.half, 'trSwSz(this.dataset.n)', 'trSw(\'half\',this.value)', 'tr-hm') +
@@ -1452,7 +1684,7 @@
       '<div class="row" style="margin-top:8px"><input id="tr-dt" type="date" aria-label="Giorno (facoltativo)"' + iv('date') + '><input id="tr-tm" type="time" aria-label="Ora (facoltativa)"' + iv('time') + '></div><p style="margin:10px 0 0"><button class="p" onclick="trAddRes()">' + (ed ? 'Salva modifica' : 'Salva risultato') + '</button>' + (ed ? ' <button class="s" onclick="trEdCancel()">Annulla</button>' : '') + '</p>' +
       '<p class="mu" style="white-space:normal">' + (ed ? '' : 'Partita ancora da giocare? Lascia vuoti i gol e metti giorno e ora: comparirà in «Prossime partite». ') + (two ? 'Andata e ritorno: la stessa coppia con casa e ospite invertiti è un’altra partita; se esiste già lo stesso incontro, viene sostituito.' : 'Se esiste già il risultato di quella coppia, viene sostituito (si gioca solo l’andata).') + '</p></div>' : '';
     const upApp = appList(o).filter(r => !r.played && r.g === g), cal = calOf(o, g);
-    const up = upApp.concat(cal.filter(r => !upApp.some(x => pairKey(o, x) === pairKey(o, r)))).sort((p, q) => upKey(p) < upKey(q) ? -1 : 1);
+    const up = upApp.concat(cal.filter(r => !upApp.some(x => pairKey(o, x) === pairKey(o, r) && legsOf(o) === 1 || sameGame(o, x, r)))).sort((p, q) => upKey(p) < upKey(q) ? -1 : 1);
     const upH = up.length ? '<h2>Prossime partite' + (multi ? ' · ' + E(gL(o, g)) : '') + '</h2><div class="tups">' + up.map(r => '<div class="tup' + (isMe(r) ? ' me' : '') + '"' + (mgr && r.dn && !r.auto ? ' role="button" tabindex="0" style="cursor:pointer" onclick="trGd(\'' + g + '\',' + r.dn + ')"' : '') + '><span class="t">' + E(whenOf(r) || 'data da definire') + '</span>' +
       '<span class="r">' + tCr(r.h) + '<span>' + E(r.h) + '</span></span><span class="vs">vs</span><span class="r">' + tCr(r.a) + '<span>' + E(r.a) + '</span></span></div>').join('') + '</div>' : '';
     const list = gres(o, g).sort((p, q) => (q.date || '') < (p.date || '') ? -1 : (q.date || '') > (p.date || '') ? 1 : 0), man = o.res || [];
@@ -1489,7 +1721,7 @@
     const nxZ = nxZones(o), legend = fmtOf(o) === 'memorial' ? '<div class="tzl"><span><i class="tz z1"></i>1ª–4ª: ottavi Gold-Silver</span><span><i class="tz z2"></i>5ª–8ª: ottavi Bronze-Copper</span></div>'
       : nxZ ? '<div class="tzl">' + nxZ.leg.map(l => '<span><i class="tz' + l.z + '"></i>' + E(l.t) + '</span>').join('') + '</div>'
       : (qOf(o) && goOn ? '<div class="tzl"><span><i class="tz z1"></i>Qualificate ' + nxt + '</span></div>' : '');
-    if (part === 'p') return chips + (mgr ? lostCard(o) + dayCard(o, g, multi) + imp : '') + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form;
+    if (part === 'p') return chips + (mgr ? (o.auto ? siteCard(o) : '') + lostCard(o) + dayCard(o, g, multi) + imp : '') + (upH || '') + (lst || (upH ? '' : '<div class="card mu">Ancora nessun risultato in questo girone.</div>')) + form;
     // legenda delle zone subito sotto la tabella, prima delle note
     return chips + tbl.replace('</div><p class="mu"', '</div>' + legend + '<p class="mu"') + force + mine + (mgr ? nextCard(o) : '');
   }
@@ -1645,6 +1877,7 @@
         s.id = list[0].id; s.v = hasGroups(list[0]) ? 'g' : 'b';
       }
     }
+    if (!x) siteAuto(list);
     if (!x && mgr) autoShare(list);   // collegamenti e partite dai risultati a mano: li fa il database da solo (stour_sync)
     const comps = x ? '' : '<div class="tcps">' + list.map(o => compCard(o, o.id === s.id)).join('') + (mgr ? '<button class="tcp add" onclick="trNew()">' + ic('plus') + '<b>Nuovo</b></button>' : '') + '</div>';
     const o = T(), root = Tr();
@@ -1683,7 +1916,7 @@
             '<label for="tr-s' + g + '">' + (gl.length > 1 ? 'Squadre del girone ' + g + ' (una per riga)' : 'Squadre (una per riga)') + '</label><textarea id="tr-s' + g + '" rows="6" style="width:100%">' + E(o.groups[g].join('\n')) + '</textarea>').join('')) +
         '<p class="mu" style="white-space:normal">Per correggere il nome di una squadra cambia la riga senza spostarla: i suoi risultati restano. Per aggiungere una squadra che si iscrive dopo, aggiungi una riga. Se togli righe, i risultati di quelle squadre vengono eliminati. Se cambi il nome del torneo, ricordati di usare lo stesso nome nelle partite della squadra.</p><p><button class="p" onclick="trSaveSettings()">Salva modifiche</button></p></div>' +
         mineSel + (o.__ph > 0 && o.__ph === o.__n - 1 ? '<div class="card"><p style="margin:0"><button class="d" onclick="trDelPh()">Elimina ' + phLa(o, o.__ph) + '</button></p></div>' : '') +
-        shareCard(o) + admLinkCard(o) + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">' + (o.sh ? 'Esci dal torneo condiviso' : 'Elimina il torneo') + '</button></p></div>';
+        siteCard(o, true) + shareCard(o) + admLinkCard(o) + '<div class="card"><p style="margin:0"><button class="d" onclick="trDelete()">' + (o.sh ? 'Esci dal torneo condiviso' : 'Elimina il torneo') + '</button></p></div>';
     } else body = groupsView(o, mgr, v);
     return back + (x ? '<h1 style="margin:4px 2px 12px">' + E(o.name) + '</h1>' : hd + comps) + tabs + phs + body;
   }
