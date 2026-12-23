@@ -1111,7 +1111,7 @@
   const siteLast = o => { try { return +localStorage.getItem(siteKey(o)) || 0; } catch (e) { return 0; } };
   const siteTouch = o => { try { localStorage.setItem(siteKey(o), String(Date.now())); } catch (e) {} };
   const hm = () => new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-  const canMg = () => !X() && !S.fan && !S.adm && typeof canManage === 'function' && canManage();
+  const canMg = () => !X() && !S.fan && (!S.adm || S.adm.edit) && typeof canManage === 'function' && canManage();
   // si sta scrivendo qualcosa: un salvataggio adesso cancellerebbe la bozza
   const drafting = () => { const s = st(); return !!(s.fd || s.dd || s.pv || s.nx || s.txt || Number.isInteger(s.ed) || (S.tab === 'trn' && (s.v === 'x' || s.v === 'new'))); };
   const siteMsg = r => 'Aggiornato alle ' + hm() + (r.nuove || r.agg ? ': ' + [r.nuove ? r.nuove + (r.nuove === 1 ? ' risultato nuovo' : ' risultati nuovi') : '', r.agg ? r.agg + (r.agg === 1 ? ' corretto' : ' corretti') : ''].filter(Boolean).join(', ') + '.' : ', nessuna novità.');
