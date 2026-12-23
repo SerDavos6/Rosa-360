@@ -1105,6 +1105,8 @@
   }
   // confronto che non dipende dall'ordine dei campi (il database li riordina)
   const canon = x => Array.isArray(x) ? '[' + x.map(canon).join() + ']' : x && typeof x === 'object' ? '{' + Object.keys(x).filter(k => x[k] !== undefined).sort().map(k => k + ':' + canon(x[k])).join() + '}' : JSON.stringify(x);
+  // risultati presi dal sito: se ne sparisce più di qualcuno, il sito è vuoto o in manutenzione
+  const siteCount = o => [o].concat(o.fasi || []).reduce((n, f) => n + (f.res || []).filter(r => r.site).length, 0);
   const SITE = {};   // stato della lettura per torneo, solo in memoria: { busy, at, msg, err, rep }
   const siteOf = id => (SITE[id] = SITE[id] || {});
   const siteKey = o => 'trsite:' + S.tid + ':' + (o.sh || o.id);
@@ -1130,6 +1132,7 @@
       if (!data.phases.length) throw new Error('sul sito non ci sono ancora gironi');
       const rep = siteApply(o, data);
       if (rep.hit * 2 < rep.tot) throw new Error('le squadre del sito non sono quelle di questo torneo');
+      if (siteCount(now) - siteCount(o) > 3 && !manual) throw new Error('sul sito mancano risultati che c’erano, non tocco nulla');
       if (canon(o) !== canon(now) && !(await save(o))) throw new Error('salvataggio non riuscito');
       Object.assign(s, { err: false, rep, msg: siteMsg(rep) });
       if (manual) toast(s.msg, true);
@@ -1182,7 +1185,7 @@
       siteInput('Link del campionato') + '<p style="margin:10px 0 0"><button class="p" onclick="trSiteLink()"' + dis + '>' + (s.busy ? 'Leggo il sito…' : 'Collega') + '</button></p>' + (s.err ? '<p style="color:var(--dg);white-space:normal">' + E(s.msg) + '</p>' : '') + '</div>';
     const unk = (r.unk || []).map((u, i) => '<label for="tr-su' + i + '">«' + E(u.n) + '» su Certame è…</label><select id="tr-su' + i + '" onchange="trSiteNm(\'' + E(u.id) + '\',this)"><option value="">Scegli la squadra</option>' + (r.free || []).map(n => '<option>' + E(n) + '</option>').join('') + '</select>').join('');
     const wait = (r.wait || []).map(m => '<div style="margin-top:6px"><b>' + E(m.h) + ' ' + m.gh + '–' + m.ga + ' ' + E(m.a) + '</b><div class="mu" style="white-space:normal">' + (m.played ? 'Nell’app il punteggio è diverso: tengo quello dell’app.' : 'Nell’app la partita è ancora da chiudere: il risultato entra quando la chiudi.') + '</div></div>').join('');
-    return '<div class="card"><div style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><b>Risultati da Certame</b><span class="mu" style="display:block;white-space:normal' + (s.err ? ';color:var(--dg)' : '') + '">' + E(s.busy ? 'Leggo il sito…' : s.msg || 'Si aggiornano da soli quando apri l’app.') + '</span></span><button class="s" onclick="trSiteSync()"' + dis + '>Aggiorna</button></div>' +
+    return '<div class="card"><div style="display:flex;align-items:center;gap:10px"><span style="flex:1;min-width:0"><b>Risultati da Certame</b><span class="mu" style="display:block;white-space:normal' + (s.err ? ';color:var(--dg)' : '') + '">' + E(s.busy ? 'Leggo il sito…' : s.msg || 'Si aggiornano da soli, anche ad app chiusa.') + '</span></span><button class="s" onclick="trSiteSync()"' + dis + '>Aggiorna</button></div>' +
       (unk ? '<p style="white-space:normal;margin:10px 0 0">Non riconosco queste squadre: finché non le scegli, le loro partite non entrano.</p>' + unk : '') + wait +
       (full ? '<p class="mu" style="white-space:normal">Per le stesse partite, i risultati del sito sostituiscono quelli scritti a mano. L’eliminazione diretta resta da inserire a mano.</p><p style="margin:0"><button class="s" onclick="trSiteOff()">Scollega</button></p>' : '') + '</div>';
   }
