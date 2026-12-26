@@ -1043,7 +1043,6 @@ function matchSize(x){if(!x)return 5;if(isPN(x))return 7;if(x.tourn){const s=tou
 function halfMin(x){const o=x&&x.tourn&&tournObj(x.tid,x.tourn);return (o&&+o.half>0)?+o.half:isPN(x)?8:matchSize(x)===11?45:25}
 // quanti tempi: 2 nel calcio, 4 nella pallanuoto
 function nPer(x){return isPN(x)?4:2}
-function minFor(T,x){const n=matchSize(x),m=(T&&T.minPs)||{};return +m[n]||(n===teamSize(T)&&+(T&&T.minP))||n+2}
 function setTeamSport(k){k=k==="pallanuoto"?"pallanuoto":"calcio";const t=S.teams.find(q=>q.id===S.tid);if(!t||teamSport(t)===k)return;t.sport=k;
   S.db.doc("teams/"+S.tid).update({sport:k}).then(()=>toast(k==="pallanuoto"?"Ora la squadra gioca a pallanuoto":"Ora la squadra gioca a calcio",true)).catch(()=>toast("Salvataggio non riuscito: riprova."));render()}
 function setTeamSize(n){if(!sizeOk(n))return;const t=S.teams.find(q=>q.id===S.tid);if(t)t.size=+n;S.db.doc("teams/"+S.tid).update({size:+n}).then(()=>toast('Formato aggiornato',true)).catch(()=>toast('Salvataggio non riuscito: riprova.'));render()}
@@ -1328,4 +1327,4 @@ boot();
 </script><!-- Vercel: visite (Web Analytics) e velocità reale (Speed Insights). Non raccolgono dati personali. -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script><script defer src="/_vercel/speed-insights/script.js"></script>
-<script src="rendering.js?v=18"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=19"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=4"></script><script src="admin.js?v=11"></script><script src="ruoli.js?v=1"></script><script src="chat.js?v=2"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
+<script src="rendering.js?v=18"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=20"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=4"></script><script src="admin.js?v=11"></script><script src="ruoli.js?v=1"></script><script src="chat.js?v=2"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
