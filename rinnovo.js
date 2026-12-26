@@ -1,6 +1,6 @@
 // ===== Rinnovo (dic 2026) =====
 // Funzioni nuove, tutte in questo file e caricate per ultime: avvolgono le funzioni esistenti senza toccarle.
-// - Home: giocatore del mese e avviso "mancano giocatori" sotto la prossima partita
+// - Home: giocatore del mese sotto la prossima partita
 // - Classifiche › Squadra: record e curiosità, traguardi in arrivo, avversari (con scheda avversario), riepilogo stagione da condividere
 // - Scheda giocatore: confronto testa a testa con un compagno
 // - Partita: dal box "precedenti" si apre la scheda completa dell'avversario
@@ -46,12 +46,6 @@ button.rv-rec{cursor:pointer}
 .rv-motm .rv-mt span{font-size:12.5px;color:var(--mu)}
 .rv-star{position:absolute;top:8px;right:8px;z-index:3;background:#ffd54a;color:#111;font:800 10px/1 var(--ui);letter-spacing:.06em;padding:5px 7px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .fut.rv-m{box-shadow:0 0 0 2px #ffd54a,0 0 22px -2px rgba(255,213,74,.55)}
-.rv-warn{display:flex;gap:12px;align-items:flex-start;background:var(--sf);border:1px solid var(--bd);border-left:4px solid #f5b40a;border-radius:16px;padding:12px 14px;margin:0 0 12px}
-.rv-warn>.ic{flex:none;width:22px;height:22px;color:#f5b40a;margin-top:2px}
-.rv-warn .rv-mt{flex:1;min-width:0}
-.rv-warn b{display:block}
-.rv-warn .mu{white-space:normal}
-.rv-warn .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .rv-cmp{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;text-align:center;margin:6px 0 14px}
 .rv-cmp .rv-p{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .rv-cmp .rv-p b{font:800 16px/1.15 var(--ui);overflow-wrap:anywhere}
@@ -215,23 +209,6 @@ window.rvMotm=function(ym){const r=ym?motmFor(S.tid,ym):motm(S.tid);if(!r)return
   <button class="p" style="width:100%" onclick="closeSheet();S.pd='${m.id}';render()">${ic('user')} Apri la scheda di ${E(m.nick)}</button>
   ${hist.length?`<h2 style="margin-top:18px">Giocatori del mese</h2><div class="card" style="padding:0 4px">${hist.map(hrow).join('')}</div>`:''}`)};
 
-// ---------- Avviso "mancano giocatori" ----------
-function warnHtml(tid){const x=S.matches.filter(m=>m.tid===tid&&!m.played&&m.date>=today()).sort((a,b)=>a.date<b.date?-1:1)[0];if(!x)return '';
-  const days=Math.round((new Date(x.date+'T12:00')-new Date(today()+'T12:00'))/864e5);if(days>3)return '';
-  const T=S.teams.find(t=>t.id===tid)||{},min=minFor(T,x),pl=players(tid),pr=x.present||[],ok=pl.filter(m=>pr.includes(m.id)).length,miss=min-ok;if(miss<=0)return '';
-  const when=days===0?'oggi':days===1?'domani':'tra '+days+' giorni',forW=days>1?'la partita '+when:'la partita di '+when;
-  if(!mgrNow())return `<div class="rv-warn">${ic('users')}<div class="rv-mt"><b>${miss===1?'Serve':'Servono'} ancora ${miss} giocator${miss===1?'e':'i'}</b><span class="mu">Per ${forW} ci sono ${ok} conferme su ${min}.</span></div></div>`;
-  const wait=pl.filter(m=>!pr.includes(m.id)).length;
-  return `<div class="rv-warn">${ic('users')}<div class="rv-mt"><b>${miss===1?'Manca':'Mancano'} ${miss} giocator${miss===1?'e':'i'} per ${forW}</b><span class="mu">${ok} conferme su ${min} minime${wait?' · '+wait+' non hanno ancora confermato':''}.</span><div class="row"><button class="s" onclick="rvMin('${x.id}')">Minimo: ${min}</button></div></div></div>`}
-window.rvNudge=function(id){const x=S.matches.find(m=>m.id===id);if(!x)return;const pl=players(x.tid),pr=x.present||[],T=S.teams.find(t=>t.id===x.tid)||{},min=minFor(T,x);
-  const d=typeof matchDetail==='function'?matchDetail(x):{},wait=pl.filter(m=>!pr.includes(m.id)).map(m=>m.nick).filter(Boolean),ok=pl.filter(m=>pr.includes(m.id)).length;
-  const txt=`⚽ ${T.name||'Squadra'} vs ${x.opp} · ${dshort(x.date)}${d.time?' ore '+d.time:''}\nSiamo in ${ok}, ne servono almeno ${min}: mancano ${min-ok}!${wait.length?'\nNon hanno ancora risposto: '+wait.join(', '):''}\nConfermate su Rosa 360 👉 ${location.origin}`;
-  window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank','noopener')};
-window.rvMin=function(id){const T=S.teams.find(t=>t.id===S.tid);if(!T)return;const x=S.matches.find(m=>m.id===id)||{tid:T.id},n=matchSize(x),cur=minFor(T,x);S.rvMinN=n;
-  sheet(`<h2 style="margin-top:0">Giocatori minimi</h2><p class="mu" style="white-space:normal">Per le partite ${SPORT==='pallanuoto'?'di pallanuoto':'di calcio a '+n}: sotto questo numero di conferme, nei 3 giorni prima della partita compare l’avviso in Home.</p><div class="stp" style="justify-content:center;margin:14px 0"><div><button type="button" onclick="stp('rv-min',-1)">−</button><input type="number" inputmode="numeric" min="1" max="30" id="rv-min" value="${cur}"><button type="button" onclick="stp('rv-min',1)">+</button></div></div><div class="row"><button class="p" onclick="rvMinSave()">Salva</button><button onclick="closeSheet()">Annulla</button></div>`)};
-window.rvMinSave=async function(){const n=Math.max(1,Math.min(30,parseInt(document.getElementById('rv-min').value,10)||7)),T=S.teams.find(t=>t.id===S.tid);if(!T)return;
-  const k=S.rvMinN||teamSize(T),ms={...(T.minPs||{}),[k]:n};try{await S.db.doc('teams/'+T.id).update({minPs:ms});T.minPs=ms;closeSheet();toast('Minimo aggiornato',true);render()}catch(e){toast('Salvataggio non riuscito: riprova.')}};
-
 // ---------- Cambio MVP dopo la fine partita ----------
 window.rvMvp=function(id){const x=S.matches.find(m=>m.id===id);if(!x)return;const cur=(typeof mvp==='function'&&mvp(x)||{}).m;
   const l=(x.present||[]).map(pid=>{const m=typeof mbr==='function'?mbr(x,pid):null,s=(x.stats||{})[pid]||{};return m&&m.role!=='dirigente'?{m,s,v:vote(s)}:null}).filter(Boolean).sort((a,b)=>b.v-a.v);
@@ -302,8 +279,8 @@ function rvTitles(tid){const by={};S.matches.forEach(x=>{if(x.tid!==tid||!x.play
   for(const id in out)['g','a'].forEach(k=>out[id][k].sort((p,q)=>p.se<q.se?-1:1));return out}
 // ---------- aggancio alle funzioni esistenti ----------
 const wrap=(n,f)=>{const o=window[n];if(typeof o!=='function')return;window[n]=function(){return f(o,arguments)}};
-// Home: sotto la prossima partita, avviso conferme e giocatore del mese
-wrap('nextMatch',(o,a)=>{const h=o.apply(this,a);let extra='';try{const tid=S.tid;if(tid&&S.tab==='home'&&!S.mid)extra=(S.fan?'':warnHtml(tid))+motmHtml(tid)+'<!--rvnx-->'}catch(e){}return h+extra});
+// Home: sotto la prossima partita, giocatore del mese
+wrap('nextMatch',(o,a)=>{const h=o.apply(this,a);let extra='';try{const tid=S.tid;if(tid&&S.tab==='home'&&!S.mid)extra=motmHtml(tid)+'<!--rvnx-->'}catch(e){}return h+extra});
 // Home a matita spenta: "Nuova partita" per chi ha i poteri, nello stesso punto di quando la matita è accesa (dopo il riquadro del torneo)
 wrap('homeTab',(o,a)=>{let h=o.apply(this,a);try{if(!S.fan&&!a[1]&&!S.nm&&typeof canManage==='function'&&canManage()){const btn=`<button class="hm-new" onclick="setEdit(true);openNm()">${ic('plus')} Nuova partita</button>`,
   tH=typeof torneoHome==='function'?torneoHome():'',i=tH?h.indexOf(tH):-1;h=i>=0?h.slice(0,i+tH.length)+btn+h.slice(i+tH.length):h.replace('<!--rvnx-->','<!--rvnx-->'+btn)}}catch(e){}return h});
