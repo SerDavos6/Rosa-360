@@ -218,7 +218,7 @@ window.rvMvpSave=async function(id,pid){const x=S.matches.find(m=>m.id===id);if(
   try{await S.db.doc('matches/'+id).update({mvp:pid});x.mvp=pid;closeSheet();toast('MVP aggiornato',true);render()}catch(e){toast('MVP non salvato: riprova.')}};
 
 // ---------- Testa a testa tra giocatori ----------
-window.rvCmp=function(id){const m=S.members.find(x=>x.id===id);if(!m)return;const l=players(m.tid).filter(x=>x.id!==id).sort((a,b)=>ovr(b)-ovr(a));
+window.rvCmp=function(id){const m=S.members.find(x=>x.id===id);if(!m)return;const l=players(m.tid).filter(x=>x.id!==id).sort(ovrCmp());
   sheet(`<h2 style="margin-top:0">Confronta ${E(m.nick)} con…</h2><div class="rv-pick">${l.map(x=>`<button onclick="rvCmpShow('${id}','${x.id}')">${av(x)}<span>${E(x.nick)}</span></button>`).join('')}</div><div class="row" style="margin-top:12px"><button onclick="closeSheet()">Chiudi</button></div>`)};
 window.rvCmpShow=function(ia,ib){const A=S.members.find(x=>x.id===ia),B=S.members.find(x=>x.id===ib);if(!A||!B)return;
   const sA=stats(A),sB=stats(B),ms=playedSeason(A.tid).filter(offMatch),avg=m=>{const g=ms.filter(x=>(x.present||[]).includes(m.id));return g.length?g.reduce((t,x)=>t+vote((x.stats||{})[m.id]),0)/g.length:0},
@@ -242,8 +242,8 @@ window.rvRecap=function(){const t=S.teams.find(x=>x.id===S.tid);if(!t)return;
       [[r.v,'VITTORIE'],[r.n,'PAREGGI'],[r.p,'SCONFITTE']].forEach((e,i)=>statTile(ctx,P,90+i*310,890,280,210,e[0],e[1]));
       [[r.gf,'GOL FATTI'],[r.ga,'GOL SUBITI']].forEach((e,i)=>statTile(ctx,P,90+i*460,1130,440,210,e[0],e[1]));
       const pc=r.g?Math.round(r.v/r.g*100):0;big(pc+'%',1540,130,P.accent);big('DELLE PARTITE VINTE',1605,38)}
-    else if(lay==='top'){const best=(f,lab,unit)=>{const a=pl.filter(x=>f(x)>0).sort((p,q)=>f(q)-f(p))[0];return a?{a,v:f(a),lab,unit}:null};
-      const L=[best(x=>x.s.g,'CAPOCANNONIERE','GOL'),best(x=>x.s.a,'ASSISTMAN','ASSIST'),best(x=>x.s.p,'SEMPRE PRESENTE','PRESENZE'),best(x=>x.o,'OVERALL PIÙ ALTO','OVR')].filter(Boolean);
+    else if(lay==='top'){const oc=ovrCmp(),best=(f,lab,unit,c)=>{const a=pl.filter(x=>f(x)>0).sort(c||((p,q)=>f(q)-f(p)))[0];return a?{a,v:f(a),lab,unit}:null};
+      const L=[best(x=>x.s.g,'CAPOCANNONIERE','GOL'),best(x=>x.s.a,'ASSISTMAN','ASSIST'),best(x=>x.s.p,'SEMPRE PRESENTE','PRESENZE'),best(x=>x.o,'OVERALL PIÙ ALTO','OVR',(p,q)=>oc(p.m,q.m))].filter(Boolean);
       for(let i=0;i<L.length;i++){const e=L[i],y=560+i*290;ctx.fillStyle='rgba(255,255,255,.07)';reportRoundRect(ctx,90,y,900,250,32);ctx.fill();
         await drawAv(ctx,e.a.m,230,y+125,82,P);ctx.textAlign='left';ctx.fillStyle=P.accent;if('letterSpacing' in ctx)ctx.letterSpacing='5px';ctx.font='700 30px Oswald, sans-serif';ctx.fillText(e.lab,350,y+88);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
         ctx.fillStyle=P.text;let fs=64;const nm=String(e.a.m.nick||'').toUpperCase();do{ctx.font=`700 ${fs}px Oswald, sans-serif`;fs-=2}while(ctx.measureText(nm).width>400&&fs>30);ctx.fillText(nm,350,y+165);
