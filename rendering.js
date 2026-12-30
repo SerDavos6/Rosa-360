@@ -36,7 +36,7 @@ W0.rosaBody=function(ms,ctl){
   const nPl=ms.filter(m=>m.role==='giocatore').length;
   const SH={P:'Portieri',D:'Difensori',C:'Centrocampisti',A:'Attaccanti','?':'Senza ruolo',dir:'Dirigenti'};
   const chips=`<div class="rs-chips"><button class="${f?'':'on'}" onclick="setRf('')">Tutti</button>${gs.map(([k])=>`<button class="${f===k?'on':''}" onclick="setRf('${k}')">${SH[k]||k}</button>`).join('')}</div>`;
-  const o=m=>m.role==='giocatore'?ovr(m):-1,srt=l=>l.slice().sort((a,b)=>o(b)-o(a)||(a.nick||'').localeCompare(b.nick||''));
+  const srt=l=>l.slice().sort(ovrCmp());
   const card=m=>{let h=fut(m,ctl(m));return `<div data-q="${esc(rosaQ(m))}">${h}</div>`};
   const sel=f?gs.filter(g=>g[0]===f):gs,list=sel.flatMap(g=>g[2]);
   const cards=sel.map(([k,n,l])=>`${f?'':`<h2 class="rs-h">${esc(n)} · ${l.length}</h2>`}<div class="grid rs-grid">${srt(l).map(card).join('')}</div>`).join('');
@@ -56,7 +56,7 @@ W0.clsView=function(t,embed){
   const hd=embed?'':`<div class="pg-hd"><div><span class="pg-k">${esc(seasonTxt())} · ${played.length} partit${played.length===1?'a':'e'}</span><h1>Classifiche</h1></div></div>`;
   let body;
   if(cs==='sq')body=(typeof torneoClassifica==='function'?torneoClassifica():'')+squadBlock(t);
-  else{const l=pls.map(m=>({m,v:val(m)})).filter(a=>cs==='ov'||a.v>0).sort((a,b)=>b.v-a.v||(a.m.nick||'').localeCompare(b.m.nick||''));
+  else{const l=pls.map(m=>({m,v:val(m)})).filter(a=>cs==='ov'||a.v>0).sort(cs==='ov'?(c=>(a,b)=>c(a.m,b.m))(ovrCmp(F)):(a,b)=>b.v-a.v||(a.m.nick||'').localeCompare(b.m.nick||''));
     if(!l.length)body=emptyState('trophy','Ancora nessun dato','La classifica si riempie con le partite giocate.','');
     else{const pod=cs==='ov',top=pod?l.slice(0,3):[],rest=pod?l.slice(3):l,off=pod?4:1,mx=l[0].v||1;
       const st=i=>`<button class="cl-p cl-p${i+1}" onclick="S.pd='${top[i].m.id}';render()">${avOf(top[i].m,'cl-av')}<b class="cl-pn">${esc(top[i].m.nick)}</b><div class="cl-st"><b>${top[i].v}</b><span>${i+1}°</span></div></button>`;

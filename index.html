@@ -338,7 +338,7 @@ dialog::backdrop{background:rgba(8,12,20,.72)}dialog img{width:100%;height:auto;
 }
 </style>
 </head><body><div id="app"><div class="view plain"><div class="pg" aria-busy="true" aria-label="Caricamento"><div class="sk-b" style="height:54px;width:55%"></div><div class="sk-b" style="height:150px;margin-top:18px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div><div class="sk-b" style="height:84px;margin-top:12px"></div></div></div></div>
-<script src="ui-extra.js?v=43"></script><script src="match-report.js?v=53"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
+<script src="ui-extra.js?v=44"></script><script src="match-report.js?v=53"></script><script src="fluido.js?v=12"></script><script>/* palette, rifiniture e scheda Prossima partita (prima erano restyle.js e rinnova.js): stesso punto di caricamento, stesso ordine dei colori */(function(){const st=document.createElement("style");st.textContent=`
 /* palette e rifiniture (ex restyle.js) */
 :root{--bg:#f3f5f9;--sf:#fff;--bd:#e6eaf1;--ac:#0b7a43;--acf:#0b7a43;--ac2:#e3f3ea;--on:#fff}
 :root:root:root{--bg:#0a0e15;--sf:#131a27;--bd:#202a3b;--ac:#2fd17a;--acf:#2fd17a;--ac2:#12281d;--on:#04210f}
@@ -579,6 +579,9 @@ function ovr(m,f){
   let o=55+t.g*w[0]+t.a*w[1]+t.p*.6-t.og*3-t.y*.5-t.r*2;
   if(m.pos==="P")o+=t.p*1-t.gs*.7+t.ps*2;
   return Math.max(40,Math.min(99,Math.round(o)))}
+// Ordine per overall: a parità passa avanti chi ha più gol + assist, poi chi ha più gol, infine l'ordine alfabetico.
+function ovrCmp(f){const c=new Map(),k=m=>{let r=c.get(m.id);if(!r){const s=stats(m,f);r=[m.role==="giocatore"?ovr(m,f):-1,s.g+s.a,s.g];c.set(m.id,r)}return r};
+  return (a,b)=>{const x=k(a),y=k(b);return y[0]-x[0]||y[1]-x[1]||y[2]-x[2]||(a.nick||"").localeCompare(b.nick||"")}}
 // Bilancio dei dirigenti, che non giocano: le partite giocate della stagione in cui sono segnati tra i presenti
 // (scheda Info della partita → Presenti → Dirigenti), con i risultati della squadra in quelle partite.
 function staffStats(m){const ms=S.matches.filter(x=>x.tid===m.tid&&x.played&&inSeason(x)&&(x.present||[]).includes(m.id)),p=ms.length,v=ms.filter(x=>x.gf>x.ga).length,n=ms.filter(x=>x.gf===x.ga).length,gf=ms.reduce((a,x)=>a+(+x.gf||0),0),gs=ms.reduce((a,x)=>a+(+x.ga||0),0);
@@ -1327,4 +1330,4 @@ boot();
 </script><!-- Vercel: visite (Web Analytics) e velocità reale (Speed Insights). Non raccolgono dati personali. -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script><script defer src="/_vercel/speed-insights/script.js"></script>
-<script src="rendering.js?v=18"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=20"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=4"></script><script src="admin.js?v=11"></script><script src="ruoli.js?v=1"></script><script src="chat.js?v=2"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
+<script src="rendering.js?v=19"></script><script src="rigori.js?v=3"></script><script src="rinnovo.js?v=21"></script><script src="navigazione.js?v=2"></script><script src="look.js?v=4"></script><script src="admin.js?v=11"></script><script src="ruoli.js?v=1"></script><script src="chat.js?v=2"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
