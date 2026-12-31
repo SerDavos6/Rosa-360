@@ -752,7 +752,41 @@ function rosaView(t,mgr){
   <label>Ruolo</label><select id="ar" onchange="$('apf').style.display=this.value==='giocatore'?'block':'none'"><option value="giocatore">Giocatore</option><option value="dirigente">Dirigente</option></select>
   <div id="apf">${posFields("a")}</div><p><button class="p" onclick="addManual()">Aggiungi</button></p></div></details>`:""}`}
 function rosaCtl0(m,mgr,compact){
-  const me=!!m.uid&&m.uid===S.uid,hh=(mgr||me)?`<div class="row" style="justify-content:center;margin-top:4px"><button class="s" onclick="openEdit('${m.id}')">Modifica</button>${isDir()?`<button class="s" onclick="switchRole('${m.id}')">${m.role==="dirigente"?"Diventa giocatore":"Diventa dirigente"}</button>`:""}${isDir()&&m.role==="giocatore"?`<button class="s" onclick="setCap('${m.id}')">${m.captain?"Togli ©":"Capitano"}</button>`:""}${mgr&&!me?`<button class="s d" onclick="ask({title:'Rimuovere questo membro?',msg:'Verrà tolto dalla rosa della squadra.',ok:'Rimuovi',danger:1,fn:()=>del('members/${m.id}')})">Rimuovi</button>`:""}</div>`:"";return compact&&hh?`<details class="mng"><summary>Gestisci</summary>${hh}</details>`:hh;}
+  const me=!!m.uid&&m.uid===S.uid,hh=(mgr||me)?`<div class="row" style="justify-content:center;margin-top:4px"><button class="s" onclick="openEdit('${m.id}')">Modifica</button>${isDir()?`<button class="s" onclick="switchRole('${m.id}')">${m.role==="dirigente"?"Diventa giocatore":"Diventa dirigente"}</button>`:""}${isDir()&&m.role==="giocatore"?`<button class="s" onclick="setCap('${m.id}')">${m.captain?"Togli ©":"Capitano"}</button>`:""}${mgr&&isDir()&&accOk(m)?`<button class="s" onclick="openAcc('${m.id}')">Cambia account</button>`:""}${mgr&&!me?`<button class="s d" onclick="ask({title:'Rimuovere questo membro?',msg:'Verrà tolto dalla rosa della squadra.',ok:'Rimuovi',danger:1,fn:()=>del('members/${m.id}')})">Rimuovi</button>`:""}</div>`:"";return compact&&hh?`<details class="mng"><summary>Gestisci</summary>${hh}</details>`:hh;}
+// ---- cambia account (dirigenti e capitano): sposta l'account su un'altra carta, lo scambia o lo scollega. Le statistiche restano sulle carte.
+// Dal pannello amministratore le carte usate per guardare l'app hanno un account provvisorio: lì non si tocca.
+const accOk=m=>!!m.uid&&!(S.adm&&S.adm.orig&&m.id in S.adm.orig);
+function openAcc(id){const m=S.members.find(x=>x.id===id);if(!m||!accOk(m)||!isDir())return;
+  const me=m.uid===S.uid,own=(S.teams.find(t=>t.id===m.tid)||{}).owner===m.uid,
+    L=S.members.filter(x=>x.tid===m.tid&&x.id!==id).sort((a,b)=>String(a.nick).localeCompare(String(b.nick))),
+    op=x=>`<option value="${x.id}">${esc(x.nick)}${x.name?" · "+esc(x.name):""}</option>`,free=L.filter(x=>!x.uid),busy=L.filter(accOk);
+  if(me&&!L.length)return toast("Non ci sono altri giocatori in rosa.");
+  sheet(`<h2 style="margin-top:0">Cambia account di ${esc(m.nick)}</h2><p class="mu" style="white-space:normal">Presenze, gol e statistiche restano sulle carte: cambia solo chi ci entra con il suo account.</p>
+  <label for="acs">L’account ora collegato a ${esc(m.nick)}</label><select id="acs" onchange="accHint('${id}')"><option value="">Scegli…</option>${free.length?`<optgroup label="Spostalo su (senza account)">${free.map(op).join("")}</optgroup>`:""}${busy.length?`<optgroup label="Scambialo con l’account di">${busy.map(op).join("")}</optgroup>`:""}${me||own?"":'<option value="-">Scollegalo e basta</option>'}</select>
+  <label id="acpl" style="display:none"><input type="checkbox" id="acp" style="width:auto;margin-right:8px"><span id="acpt"></span></label>
+  <p class="mu" id="ach" style="white-space:normal"></p>
+  <div class="err" id="sheet-err"></div><div class="row" style="margin-top:12px"><button class="p" id="acb" disabled onclick="saveAcc('${id}')">Conferma</button><button onclick="closeSheet()">Annulla</button></div>`)}
+function accHint(id){const m=S.members.find(x=>x.id===id),k=v("acs"),t=S.members.find(x=>x.id===k);if(!m)return;
+  const has=!!(m.photo||m.ig||(t&&t.uid&&(t.photo||t.ig)));$("acb").disabled=!k;$("sheet-err").textContent="";
+  $("acpl").style.display=k&&has?"block":"none";$("acp").checked=!!t&&has;
+  $("acpt").textContent=!t?"Togli anche foto e Instagram dalla carta":t.uid?"Scambia anche foto e Instagram":"Sposta anche foto e Instagram";
+  $("ach").textContent=(!k?"":!t?m.nick+" resta in rosa senza account. La persona esce dalla squadra e può rientrare con il codice invito.":
+    t.uid?"Chi entrava come "+m.nick+" entrerà come "+t.nick+", e viceversa.":"Chi entrava come "+m.nick+" entrerà come "+t.nick+". "+m.nick+" resta in rosa senza account.")+(k&&t&&[m,t].some(x=>x.uid&&(x.role==="dirigente"||x.captain))?" Il ruolo di dirigente o capitano resta sulla carta.":"")}
+async function saveAcc(id){const m=S.members.find(x=>x.id===id),k=v("acs"),t=k==="-"?null:S.members.find(x=>x.id===k);
+  if(!m||!accOk(m)||!k||(k!=="-"&&!t))return sheetErr("La rosa è cambiata nel frattempo: chiudi e riprova.");
+  const own=(S.teams.find(x=>x.id===m.tid)||{}).owner,ph=$("acp").checked,adm=x=>!!x&&!!x.uid&&!!(x.admin||x.uid===own),   // i poteri di "admin" seguono la persona, ruolo e fascia restano alla carta
+    dm={uid:(t&&t.uid)||null,admin:adm(t)},dt=t?{uid:m.uid,admin:adm(m)}:null;
+  if(ph){if(!t||t.uid){dm.photo=(t&&t.photo)||"";dm.ig=(t&&t.ig)||""}else{dm.photo="";dm.ig=""}
+    if(t){if(m.photo||t.uid)dt.photo=m.photo||"";if(m.ig||t.uid)dt.ig=m.ig||""}}
+  // dopo il cambio deve restare qualcuno che gestisce la squadra
+  if(!S.members.some(x=>{const y=x.id===id?{...x,...dm}:t&&x.id===t.id?{...x,...dt}:x;return y.tid===m.tid&&y.uid&&(y.role==="dirigente"||y.captain||y.admin)}))
+    return sheetErr("Così nessuno gestirebbe più la squadra: nomina prima un altro dirigente.");
+  const old=t&&Object.fromEntries(Object.keys(dt).map(q=>[q,t[q]??(q==="uid"?null:q==="admin"?false:"")])),n1=m.nick,n2=t&&t.nick;$("acb").disabled=true;
+  // prima la carta di arrivo: se la seconda scrittura non riesce si torna indietro e l'account non resta mai senza carta
+  let w=0;try{if(t){await S.db.doc("members/"+t.id).update(dt);w=1}await S.db.doc("members/"+id).update(dm)}
+  catch(e){let ko="";if(w)try{await S.db.doc("members/"+t.id).update(old)}catch(_){ko=" Controlla anche la carta di "+n2+"."}
+    if($("acb"))$("acb").disabled=false;return sheetErr("Non salvato: "+((e&&(e.message||e.code))||"errore")+"."+ko)}
+  closeSheet();render();toast(!t?n1+" ora è senza account":dm.uid?"Account di "+n1+" e "+n2+" scambiati":"Account spostato da "+n1+" a "+n2,true)}
 function addManual(){const r=v("ar");if(!v("an"))return;
   set("members/"+rid()+rid(),{tid:S.tid,uid:null,nick:v("an"),name:v("aq"),role:r,pos:r==="giocatore"?v("apos"):"",num:r==="giocatore"?v("anum"):"",photo:"",captain:false})}
 function setCap(id){if(!isDir())return;{const c=S.members.find(x=>x.id===id);if(c&&c.captain&&c.uid===S.uid&&!c.admin&&!managersOf(c.tid,c.id).length)return toast("Sei l’unico che gestisce la squadra: nomina prima un altro dirigente.")}
